@@ -79,34 +79,40 @@ model User {
   sessions Session[]
   otps     OtpCode[]
 
+  records       MedicalRecord[]
+  family        FamilyMember[]  @relation("FamilyOwner")
+  familyLinks   FamilyMember[]  @relation("FamilyLinked")
+  medications   Medication[]
+  notifications Notification[]
+
   @@index([role])
   @@index([managerId])
 }
 
 /// Citizen profile. Phase 1 fills the identity part (from the registry); medical fields come in phase 3.
 model Profile {
-  userId      String       @id
-  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId               String       @id
+  user                 User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   // From the registry, never editable by the citizen (API.md → PATCH /profile)
-  name        String
-  birthDate   String // "dd.MM.yyyy" text, as the contract sends it
-  gender      Gender?
-  fin         String       @unique // one account per person (409 on a second one)
-  serial      String?
-  idPhoto     String?
-  verifiedVia VerifyMethod
-  verifiedAt  DateTime
+  name                 String
+  birthDate            String // "dd.MM.yyyy" text, as the contract sends it
+  gender               Gender?
+  fin                  String       @unique // one account per person (409 on a second one)
+  serial               String?
+  idPhoto              String?
+  verifiedVia          VerifyMethod
+  verifiedAt           DateTime
   // Editable by the citizen
   photo                String?
-  blood                String  @default("")
-  allergies            String  @default("")
-  conditions           String  @default("")
-  permanentMedications String  @default("")
-  notes                String  @default("")
-  shareLocation        Boolean @default(true)
-  shareMedical         Boolean @default(true)
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
+  blood                String       @default("")
+  allergies            String       @default("")
+  conditions           String       @default("")
+  permanentMedications String       @default("")
+  notes                String       @default("")
+  shareLocation        Boolean      @default(true)
+  shareMedical         Boolean      @default(true)
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
 }
 
 /// One row per sign-in. The token carries the session id; revoking the row ends the session.
@@ -272,4 +278,120 @@ model Reason {
   createdAt     DateTime  @default(now())
 
   @@index([position])
+}
+
+// ─── Phase 3: citizen data ────────────────────────────────────────────────
+
+/// Medical history entry. Added by a hospital, never by the citizen (API.md → POST /profile/records).
+model MedicalRecord {
+  id           String   @id // "rec-…"
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title        String
+  date         String // "dd.MM.yyyy" text, as the contract sends it
+  note         String   @default("")
+  doctor       String   @default("")
+  specialty    String   @default("")
+  hospital     String   @default("")
+  prescription Json     @default("[]") // [{ name, dose, instruction? }]
+  createdAt    DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+enum FamilyStatus {
+  pending
+  accepted
+}
+
+/// A person the citizen (owner) wants told when they send an SOS. The owner shares `inviteCode`; when another
+/// citizen joins with it, they become `linkedUser` (their FamilyLink, status "requested"), and the owner's
+/// accept turns both sides to accepted.
+model FamilyMember {
+  id            String       @id // "f-…"
+  ownerId       String
+  owner         User         @relation("FamilyOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  name          String
+  relation      String
+  phone         String // display form "+994 55 210 44 18"
+  status        FamilyStatus @default(pending)
+  shareLocation Boolean      @default(true)
+  shareMedical  Boolean      @default(false)
+  inviteCode    String       @unique // "TTY-1234"
+  // The other side (the citizen who joined with the code)
+  linkId        String?      @unique // "fl-…": FamilyLink.id as the linked citizen sees it
+  linkedUserId  String?
+  linkedUser    User?        @relation("FamilyLinked", fields: [linkedUserId], references: [id], onDelete: SetNull)
+  linkedAt      DateTime?
+  acceptedAt    DateTime?
+  createdAt     DateTime     @default(now())
+
+  @@index([ownerId, createdAt])
+  @@index([linkedUserId])
+}
+
+enum Meal {
+  before
+  after
+  any
+}
+
+model Medication {
+  id        String   @id // "med-…"
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  dose      String
+  times     String[] // "HH:mm", sorted, 1–6
+  amounts   Json     @default("{}") // { "08:00": 2 } — pills per dose, 1 when missing
+  meal      Meal     @default(any)
+  days      Int[] // 0 = Sunday … 6 = Saturday
+  start     String // "yyyy-MM-dd"
+  end       String? // null = ongoing
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  intakes   Intake[]
+
+  @@index([userId, createdAt])
+}
+
+enum IntakeStatus {
+  taken
+  skipped
+}
+
+/// One dose: taken or skipped. One row per medication + day + time (PUT /intakes replaces it).
+model Intake {
+  id         String       @id // "in-…"
+  userId     String
+  medId      String
+  medication Medication   @relation(fields: [medId], references: [id], onDelete: Cascade)
+  date       String // "yyyy-MM-dd"
+  time       String // "HH:mm"
+  status     IntakeStatus
+  at         DateTime     @default(now())
+
+  @@unique([medId, date, time])
+  @@index([userId, date])
+}
+
+enum NotificationType {
+  sos
+  family
+  medication
+  message
+}
+
+model Notification {
+  id     String           @id // "n-…"
+  userId String
+  user   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type   NotificationType
+  title  String // Azerbaijani template, e.g. "{name} dəvəti qəbul etdi"
+  body   String
+  params Json             @default("{}")
+  at     DateTime         @default(now())
+  read   Boolean          @default(false)
+
+  @@index([userId, at])
 }

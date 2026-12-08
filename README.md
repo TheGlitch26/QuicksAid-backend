@@ -28,12 +28,16 @@ Same as the frontend's demo buttons. With `DEV_OTP_CODE=123456` in `.env`, every
 | Who | Login | Password |
 | --- | --- | --- |
 | Citizen | `+994 50 555 12 34` | `demo1234` |
+| Citizen (owns family code TTY-5512) | `+994 50 555 55 12` | `demo1234` |
+| Citizen (owns family code TTY-7340) | `+994 70 734 00 73` | `demo1234` |
 | App desk | `DSP-0103`, desk `app` | `demo1234` |
 | Phone desk | `DSP-0117`, desk `phone` | `demo1234` |
 | Manager | `MDR-0001`, desk `manager` | `demo1234` |
 | Invited (must change password) | `DSP-0124` | `Tmp-4821` |
 | Blocked | `DSP-0098` | `demo1234` |
 | Admin (+ SMS code) | `ADM-0001` | `admin1234` |
+
+Family demo: sign in as the citizen, Profile → Ailə → «Kodla qoşul» with `TTY-5512`, then sign in as Leyla and accept it under her family members.
 
 Citizen sign-up with an ID card: FIN `7RT3M9A` + serial `AZE87654321`, or `4PL9Q2Z` + `AZE11223344` (stand-in registry).
 

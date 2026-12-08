@@ -5,6 +5,7 @@ import { buildApp } from '../src/app.js';
 import { loadEnv } from '../src/config/env.js';
 import { createDb, type Db } from '../src/db/prisma.js';
 import { seedAccounts } from '../src/seed/accounts.js';
+import { seedCitizenData } from '../src/seed/citizen.js';
 import { seedReference } from '../src/seed/reference.js';
 import type { SmsSender } from '../src/services/sms.js';
 import { TEST_SCHEMA } from './setup/schema.js';
@@ -50,6 +51,7 @@ export function useTestDb(): TestContext {
     await truncateAll(db);
     await seedAccounts(db);
     await seedReference(db);
+    await seedCitizenData(db);
     sms.length = 0;
     // A fresh app per test also resets the in-memory rate limiters.
     ctx.app = await buildApp({ env, db, sms: sender });
@@ -95,6 +97,8 @@ async function truncateAll(db: Db) {
 
 export const DEMO = {
   citizen: { identifier: '+994 50 555 12 34', password: 'demo1234', role: 'user' },
+  leyla: { identifier: '+994 50 555 55 12', password: 'demo1234', role: 'user' },
+  rashad: { identifier: '+994 70 734 00 73', password: 'demo1234', role: 'user' },
   appDispatcher: { identifier: 'DSP-0103', password: 'demo1234', role: 'dispatcher', desk: 'app' },
   phoneDispatcher: { identifier: 'DSP-0117', password: 'demo1234', role: 'dispatcher', desk: 'phone' },
   manager: { identifier: 'MDR-0001', password: 'demo1234', role: 'dispatcher', desk: 'manager' },

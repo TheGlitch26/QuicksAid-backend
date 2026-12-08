@@ -24,6 +24,8 @@ export interface AppContext {
     login: RateLimiter;
     /** Identity checks against the registry: per client IP. */
     identity: RateLimiter;
+    /** Family invite codes are 4 digits: joining attempts per citizen. */
+    familyJoin: RateLimiter;
   };
 }
 

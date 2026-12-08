@@ -7,6 +7,11 @@ export type Channel = 'calls' | 'notifications' | 'family' | 'phone' | 'staff' |
 export interface BusMessage {
   channel: Channel;
   type: string;
+  /**
+   * Personal messages (notifications, family links): only these users receive it. The WebSocket layer
+   * removes this field before sending. Without it, the channel's own rules decide (API.md → Real-time).
+   */
+  userIds?: string[];
   [key: string]: unknown;
 }
 

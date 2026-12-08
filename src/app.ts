@@ -16,7 +16,7 @@ import { healthRoutes } from './modules/health/routes.js';
 import { apiRoutes } from './routes.js';
 import { consoleSms, type SmsSender } from './services/sms.js';
 
-export const VERSION = '0.3.0';
+export const VERSION = '0.4.0';
 
 export interface AppDeps {
   env: Env;
@@ -60,6 +60,7 @@ export async function buildApp({ env, db, tokens, sessions, sms, events, geocode
     limits: {
       login: createRateLimiter({ limit: 10, windowMs: 15 * 60_000 }),
       identity: createRateLimiter({ limit: 20, windowMs: 10 * 60_000 }),
+      familyJoin: createRateLimiter({ limit: 10, windowMs: 15 * 60_000 }),
     },
   };
   app.decorate('ctx', ctx);

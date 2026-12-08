@@ -99,3 +99,6 @@ export const districtOf = (id: string | null | undefined) => DISTRICTS.find((ite
 
 /** Hospital emergency intake labels (used in audit texts, as in the mock). */
 export const EMERGENCY_LABELS = { open: 'Qəbul edir', limited: 'Məhdud', closed: 'Qəbul yoxdur' } as const;
+
+/** Profile.blood (CONTRACT.md: 8 values). The minus sign is U+2212, as the frontend writes it. */
+export const BLOOD_GROUPS = ['0(I) Rh+', '0(I) Rh−', 'A(II) Rh+', 'A(II) Rh−', 'B(III) Rh+', 'B(III) Rh−', 'AB(IV) Rh+', 'AB(IV) Rh−'] as const;

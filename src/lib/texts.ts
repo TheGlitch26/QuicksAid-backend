@@ -46,7 +46,7 @@ export const T = {
   staffNotFound: 'İşçi tapılmadı.',
   managerNotFound: 'Müdir tapılmadı.', // NEW
   cannotBlockSelf: 'Öz hesabınızı bloklaya bilməzsiniz.',
-  nameRequired: 'Ad və soyadı yazın.', // NEW
+  nameRequired: 'Ad və soyadı yazın.',
 
   // Admin: hospitals and crews
   hospitalNotFound: 'Xəstəxana tapılmadı.',
@@ -64,6 +64,39 @@ export const T = {
   builtInName: 'Sabit növün adı dəyişdirilmir.',
   otherAlwaysActive: '«Digər» növü həmişə aktiv qalır.',
   otherAlwaysCitizen: '«Digər» vətəndaş tətbiqində həmişə qalır.',
+
+  // Profile
+  phoneLocked: 'Telefon nömrəsi hesabın girişidir və burada dəyişdirilmir.', // NEW
+  invalidBlood: 'Qan qrupunu siyahıdan seçin.', // NEW
+  invalidPhoto: 'Şəkil JPEG, PNG və ya WebP formatında, 1 MB-dan kiçik olmalıdır.', // NEW
+  recordsHospitalOnly: 'Tibbi qeydləri yalnız xəstəxana əlavə edir.', // NEW
+
+  // Family
+  phoneRequired: 'Telefon nömrəsini yazın.',
+  familyMemberNotFound: 'Ailə üzvü tapılmadı.', // NEW
+  familyLimit: 'Ən çox 10 ailə üzvü əlavə etmək olar.', // NEW
+  inviteCodeFormat: 'Kod belə olmalıdır: TTY-1234.',
+  ownInviteCode: 'Bu, sizin öz dəvət kodunuzdur. Onu ailə üzvünüzə göndərin.',
+  alreadyRequested: 'Bu koda artıq müraciət göndərmisiniz.',
+  inviteNotFound: 'Bu kodla dəvət tapılmadı. Kodu yenidən yoxlayın.',
+  noRequestYet: 'Bu kodla hələ heç kim müraciət göndərməyib.', // NEW
+
+  // Medications
+  medicationNotFound: 'Dərman tapılmadı.',
+  medNameRequired: 'Dərmanın adını yazın.',
+  doseRequired: 'Dozanı yazın.',
+  daysRequired: 'Ən azı bir gün seçin.',
+  duplicateTimes: 'Eyni saat iki dəfə seçilib. Saatları fərqli edin.',
+  endBeforeStart: 'Bitmə tarixi başlamadan əvvəl ola bilməz.',
+} as const;
+
+// Notification templates (title / body). The frontend translates them and fills {params}.
+export const NOTE = {
+  inviteAccepted: { title: '{name} dəvəti qəbul etdi', body: 'SOS zamanı ona bildiriş gedəcək.' },
+  linkApproved: { title: '{name} müraciətinizi təsdiqlədi', body: 'İndi o SOS göndərəndə Sizə bildiriş gələcək.' },
+  joinRequested: { title: '{name} ailə dəvətinizə qoşulmaq istəyir', body: 'Ailə bölməsində təsdiqləyin.' }, // NEW (both)
+  medicationDue: { title: 'Dərman vaxtıdır', body: '{name}, {dose}, {meal}. Saat {time}.' },
+  courseEnds: { title: 'Müalicə bitir', body: 'Sabah {name} müalicəsinin son günüdür. Həkim uzadıbsa, Dərmanlar bölməsindən müddəti uzadın.' },
 } as const;
 
 // Audit actions (AuditEntry.action), same strings as the mock.
@@ -84,4 +117,5 @@ export const AUDIT = {
   unitAdded: 'Yeni ekipaj əlavə edildi',
   reasonAdded: 'Yeni çağırış növü',
   reasonChanged: 'Çağırış növü dəyişdi', // NEW (audit only)
+  recordAdded: 'Tibbi qeyd əlavə edildi', // NEW (audit only)
 } as const;

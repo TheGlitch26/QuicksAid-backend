@@ -86,10 +86,27 @@ Decisions made in phase 2:
 - New crews start at a random point in the service area, as in the mock, until GPS exists.
 - Local database: `prisma dev` serves every client from **one** PostgreSQL session, so a `search_path` set by one client stays for the others. `DATABASE_URL` therefore names `schema=public` explicitly, the tests reset `search_path` when they finish, and the test reset empties only the `rtttym_test` schema by name. `prisma migrate dev` needs `SHADOW_DATABASE_URL` (prisma dev's second port) because the shadow database cannot be created there.
 
-### Phase 3 — Citizen data
-- [ ] `GET/PATCH /profile` (registry fields read-only), `POST /profile/records` (hospital only)
-- [ ] Family: invite (server invite code), accept (demo), update, delete; links: join by code (404 / 400 / 409), leave
-- [ ] Medications CRUD, intakes upsert, notifications list and read-all
+### Phase 3 — Citizen data ✅
+- [x] Schema: `MedicalRecord`, `FamilyMember` (both sides of a family link), `Medication`, `Intake`, `Notification` (migration `phase3_citizen`)
+- [x] `GET/PATCH /profile`: registry fields (name, age, birth date, ID card, ID photo) are ignored in a PATCH; blood group from the 8 values; photo as a JPEG / PNG / WebP data URL up to 1 MB
+- [x] `POST /profile/records`: citizens get 403; the admin stands in for the hospital integration (body adds `userId`; audited)
+- [x] Family: invite (server makes a unique `TTY-1234` code; max 10 members), share switches, delete, accept; links: join by code (400 format / own code, 409 repeat, 404 unknown or already used, 429 after 10 tries in 15 min), leave
+- [x] Medications CRUD with the form's rules and texts, `PUT /intakes` (one answer per medication + day + time), `GET /intakes` (last 60 days)
+- [x] Notifications: list (newest first) and read-all for every role; `notify()` stores one and publishes `notification.created` to that user
+- [x] Seed: the demo citizen's records, family, 4 medications with 6 days of doses, 3 notifications; Leyla Həsənova (`+994 50 555 55 12`) and Rəşad Quliyev (`+994 70 734 00 73`, both `demo1234`) own the demo codes TTY-5512 and TTY-7340
+- [x] Tests: 115 in total
+
+Decisions made in phase 3:
+- **Family link = one row.** `FamilyMember` is the owner's invite; when another citizen joins with its code, the same row records them (`linkedUserId`) and they see it as their `FamilyLink`. Joining only *requests*: the owner's `POST /family/:id/accept` approves it (the frontend's "Demo: qəbul edilmiş say" button). Codes have only 4 digits, so joining alone never gives access, and attempts are rate-limited.
+- Accepting a member nobody has joined yet is the frontend's demo button: allowed only with `DEV_TOOLS`; otherwise 400.
+- Someone joining an invite the owner had marked accepted sets it back to pending: the owner confirms who actually joined.
+- A code already used by another citizen answers 404 like an unknown code (it reveals nothing about other people).
+- Leaving a link frees the code (the invite waits as before). When the owner deletes the member, the link just disappears for the other side (the contract has no "link removed" event).
+- `FamilyLink.relation` is always `Yaxın`: the owner's description ("Qızı") says what the *other* person is to the owner and cannot be turned around. `FamilyLink.call` is `null` until phase 4.
+- The phone number cannot be changed through `PATCH /profile` (it is the citizen's login): a different number → 400. Changing it needs an SMS code to the new number (later).
+- Medication days and "today" use Baku time (`src/lib/dates.ts`), not the server's time zone. `start` defaults to today; amounts equal to 1 are not stored (as the frontend does).
+- Real-time messages for one user carry `userIds` on the bus (`src/realtime/bus.ts`); the WebSocket layer (phase 5) delivers them only to those users.
+- Invite codes: 9 000 possible values in the `TTY-1234` format the frontend checks. Enough for now; a longer format needs a small frontend change.
 
 ### Phase 4 — Calls (core)
 - [ ] Port triage (`triage.js`, `triageRules.js` → built from `reasons`), status machine (`callStatus.js`), nearest-free-unit picker, ETA
@@ -109,6 +126,7 @@ Decisions made in phase 2:
 
 ### Phase 7 — Jobs and dev simulators
 - [ ] Medication reminders at each dose time, "treatment ends" notice the day before `end`
+- [ ] Dev-only (DEV_TOOLS): the demo invite codes TTY-5512 / TTY-7340 approve themselves a few seconds after joining (as the mock does), and Leyla's demo SOS runs through every stage for her family link
 - [ ] Dev-only (DEV_TOOLS): crew simulator (arrived → hosp-request → transporting → closed), incoming phone calls, demo SOS. These replace the frontend's `crewSimMs`, `phoneSimMs`, `simulateMs`
 
 ### Phase 8 — Seed and integration
@@ -122,8 +140,9 @@ SIMA login and registration · AI features · voice and file uploads (`POST /upl
 ## Texts the frontend dictionary does not have yet
 The server sends these Azerbaijani texts; until `frontend/src/core/i18n/en.js` and `ru.js` get them, they show in Azerbaijani in every language. Full list with context: `src/lib/texts.ts` (marked `NEW`).
 - Phase 0: `Tapılmadı.` · `Bu əməliyyat üçün icazəniz yoxdur.` · `Çox sayda cəhd edildi. Bir neçə dəqiqədən sonra yenidən yoxlayın.`
+- Phase 3: `Telefon nömrəsi hesabın girişidir və burada dəyişdirilmir.` · `Qan qrupunu siyahıdan seçin.` · `Şəkil JPEG, PNG və ya WebP formatında, 1 MB-dan kiçik olmalıdır.` · `Tibbi qeydləri yalnız xəstəxana əlavə edir.` · `Ailə üzvü tapılmadı.` · `Ən çox 10 ailə üzvü əlavə etmək olar.` · `Bu kodla hələ heç kim müraciət göndərməyib.` · notification `{name} ailə dəvətinizə qoşulmaq istəyir` / `Ailə bölməsində təsdiqləyin.` (to the owner when someone joins their code) · audit action `Tibbi qeyd əlavə edildi`
 - Phase 2: `Ekipaj kodunu düzgün yazın, məsələn: TTY-30.` · `Bu briqada tipində belə xidmət yoxdur.` · `Briqadanın tipini və tərkibini yazın.` · audit action `Çağırış növü dəyişdi` (the mock logs it; the dictionary has no entry)
-- Phase 1: `Telefon nömrəsi və ya şifrə yanlışdır.` · `Kodun vaxtı bitib. Yeni kod istəyin.` · `Bu FİN ilə şəxs reyestrdə tapılmadı.` · `Telefon nömrəsi təsdiqlənməyib. Kodu yenidən istəyin.` · `Bu nömrə ilə hesab artıq var. Daxil olun və ya şifrəni bərpa edin.` · `Bu şəxsiyyət vəsiqəsi ilə hesab artıq var. Daxil olun və ya şifrəni bərpa edin.` · `Şifrə ən azı 8 simvoldan ibarət olmalıdır.` · `SİMA ilə giriş hələ qoşulmayıb. Telefon nömrəsi və şifrə ilə daxil olun.` · `Müdir tapılmadı.` · `Ad və soyadı yazın.`
+- Phase 1: `Telefon nömrəsi və ya şifrə yanlışdır.` · `Kodun vaxtı bitib. Yeni kod istəyin.` · `Bu FİN ilə şəxs reyestrdə tapılmadı.` · `Telefon nömrəsi təsdiqlənməyib. Kodu yenidən istəyin.` · `Bu nömrə ilə hesab artıq var. Daxil olun və ya şifrəni bərpa edin.` · `Bu şəxsiyyət vəsiqəsi ilə hesab artıq var. Daxil olun və ya şifrəni bərpa edin.` · `Şifrə ən azı 8 simvoldan ibarət olmalıdır.` · `SİMA ilə giriş hələ qoşulmayıb. Telefon nömrəsi və şifrə ilə daxil olun.` · `Müdir tapılmadı.`
 
 ## Open questions (from frontend TODO / CONTRACT)
 - Which triage protocol 103 uses (MPDS, CBD, internal) and who approves the rules.

@@ -86,6 +86,29 @@ export const SEED_CITIZEN = {
 };
 
 /**
+ * Owners of the frontend's demo invite codes (Ailə → «Kodla qoşul»: TTY-5512, TTY-7340; seed/citizen.ts).
+ * They are real accounts, so a developer can also sign in as them and accept Nigar's request.
+ */
+export const SEED_CONTACTS = [
+  {
+    id: 'u-2',
+    name: 'Leyla Həsənova',
+    phone: '+994 50 555 55 12',
+    citizenPhone: '+994505555512',
+    password: 'demo1234',
+    profile: { birthDate: '09.07.1968', gender: 'female' as const, fin: '2LH68K5', serial: 'AZE55120068', blood: '0(I) Rh+', allergies: '', permanentMedications: 'Lizinopril 10 mq', conditions: 'Hipertoniya', notes: '', verifiedAt: new Date('2026-10-02T09:00:00Z') },
+  },
+  {
+    id: 'u-3',
+    name: 'Rəşad Quliyev',
+    phone: '+994 70 734 00 73',
+    citizenPhone: '+994707340073',
+    password: 'demo1234',
+    profile: { birthDate: '23.04.1990', gender: 'male' as const, fin: '8RQ90M2', serial: 'AZE73400090', blood: 'B(III) Rh+', allergies: '', permanentMedications: '', conditions: '', notes: '', verifiedAt: new Date('2026-10-15T12:00:00Z') },
+  },
+];
+
+/**
  * Stand-in state registry. Sign-up test identities (not registered yet):
  *   7RT3M9A + AZE87654321 (Elvin Məmmədov) · 4PL9Q2Z + AZE11223344 (Aysel Rəhimova).
  * 3KD72PA and 6HN21VX are patients for the phone desk's FIN lookup (phase 4).
@@ -95,6 +118,8 @@ export const SEED_REGISTRY = [
   { fin: '7RT3M9A', serial: 'AZE87654321', firstName: 'Elvin', lastName: 'Məmmədov', patronymic: 'Kamal oğlu', birthDate: '02.11.1988', gender: 'male' as const, address: 'Yasamal rayonu, Şərifzadə küçəsi 12' },
   { fin: '4PL9Q2Z', serial: 'AZE11223344', firstName: 'Aysel', lastName: 'Rəhimova', patronymic: 'Tofiq qızı', birthDate: '21.06.1999', gender: 'female' as const, address: 'Nərimanov rayonu, Təbriz küçəsi 40' },
   { fin: '3KD72PA', serial: null, firstName: 'Tamara', lastName: 'Orlova', patronymic: 'İvanovna', birthDate: '06.02.1942', gender: 'female' as const, address: 'Xətai rayonu, Nobel prospekti 15' },
+  { fin: '2LH68K5', serial: 'AZE55120068', firstName: 'Leyla', lastName: 'Həsənova', patronymic: 'Rafiq qızı', birthDate: '09.07.1968', gender: 'female' as const, address: 'Nəsimi rayonu, Şəmsi Bədəlbəyli küçəsi 41' },
+  { fin: '8RQ90M2', serial: 'AZE73400090', firstName: 'Rəşad', lastName: 'Quliyev', patronymic: 'Elman oğlu', birthDate: '23.04.1990', gender: 'male' as const, address: 'Xətai rayonu, Babək prospekti 22' },
   { fin: '6HN21VX', serial: null, firstName: 'Akif', lastName: 'Məlikov', patronymic: 'Rafiq oğlu', birthDate: '19.08.1973', gender: 'male' as const, address: 'Nizami rayonu, Qara Qarayev prospekti 81' },
 ];
 
@@ -142,23 +167,18 @@ export async function seedAccounts(db: Db) {
     });
   }
 
-  const c = SEED_CITIZEN;
-  await db.user.upsert({
-    where: { id: c.id },
-    update: {},
-    create: { id: c.id, role: 'user', name: c.name, phone: c.phone, citizenPhone: c.citizenPhone, passwordHash: await hash(c.password) },
-  });
-  await db.profile.upsert({
-    where: { userId: c.id },
-    update: {},
-    create: {
-      userId: c.id,
-      name: c.name,
-      ...c.profile,
-      idPhoto: placeholderIdPhoto(c.name),
-      verifiedVia: 'id',
-    },
-  });
+  for (const c of [SEED_CITIZEN, ...SEED_CONTACTS]) {
+    await db.user.upsert({
+      where: { id: c.id },
+      update: {},
+      create: { id: c.id, role: 'user', name: c.name, phone: c.phone, citizenPhone: c.citizenPhone, passwordHash: await hash(c.password) },
+    });
+    await db.profile.upsert({
+      where: { userId: c.id },
+      update: {},
+      create: { userId: c.id, name: c.name, ...c.profile, idPhoto: placeholderIdPhoto(c.name), verifiedVia: 'id' },
+    });
+  }
 
   if ((await db.auditEntry.count()) === 0) {
     await db.auditEntry.createMany({ data: SEED_AUDIT.map((entry) => ({ ...entry, actorId: 'adm-1', actorName: 'Rəşad Məmmədov' })) });
