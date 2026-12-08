@@ -1,5 +1,5 @@
 // RTTTYM database schema. JSON shapes the frontend expects: ../frontend/docs/CONTRACT.md
-// Models are added phase by phase (see PLAN.md). Phase 0 has no tables yet.
+// Models are added phase by phase (see PLAN.md). Enum value names equal the JSON values.
 
 generator client {
   provider               = "prisma-client"
@@ -12,4 +12,177 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+// ——— Accounts (phase 1) ———
+
+enum Role {
+  user
+  dispatcher
+  manager
+  admin
+}
+
+enum Desk {
+  phone
+  app
+}
+
+enum Presence {
+  ready
+  busy
+  break
+  offline
+}
+
+enum AccountStatus {
+  active
+  invited // staff created by admin, has not changed the temporary password yet
+  blocked
+}
+
+enum Gender {
+  male
+  female
+}
+
+enum VerifyMethod {
+  sima
+  id
+}
+
+/// Every account: citizens and staff. Staff-only columns are null for citizens.
+model User {
+  id                 String        @id // "u-…" citizen, "d-…" dispatcher, "mgr-…" manager, "adm-…" admin
+  role               Role
+  name               String
+  phone              String // display form: "+994 50 555 12 34"
+  /// Citizens sign in with their phone: normalized "+994505551234", unique among citizens only.
+  citizenPhone       String?       @unique
+  passwordHash       String
+  status             AccountStatus @default(active)
+  mustChangePassword Boolean       @default(false)
+  lastLoginAt        DateTime?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  // Staff only
+  login       String?   @unique // service ID, stored upper-case: DSP-0103, MDR-0001, ADM-0001
+  desk        Desk?
+  pendingDesk Desk? // set by the manager, applied when the dispatcher has no open work
+  presence    Presence?
+  managerId   String?
+  manager     User?     @relation("Team", fields: [managerId], references: [id], onDelete: SetNull)
+  team        User[]    @relation("Team")
+
+  profile  Profile?
+  sessions Session[]
+  otps     OtpCode[]
+
+  @@index([role])
+  @@index([managerId])
+}
+
+/// Citizen profile. Phase 1 fills the identity part (from the registry); medical fields come in phase 3.
+model Profile {
+  userId      String       @id
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // From the registry, never editable by the citizen (API.md → PATCH /profile)
+  name        String
+  birthDate   String // "dd.MM.yyyy" text, as the contract sends it
+  gender      Gender?
+  fin         String       @unique // one account per person (409 on a second one)
+  serial      String?
+  idPhoto     String?
+  verifiedVia VerifyMethod
+  verifiedAt  DateTime
+  // Editable by the citizen
+  photo                String?
+  blood                String  @default("")
+  allergies            String  @default("")
+  conditions           String  @default("")
+  permanentMedications String  @default("")
+  notes                String  @default("")
+  shareLocation        Boolean @default(true)
+  shareMedical         Boolean @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}
+
+/// One row per sign-in. The token carries the session id; revoking the row ends the session.
+model Session {
+  id        String    @id // "s-…"
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  revokedAt DateTime?
+  userAgent String?
+  ip        String?
+
+  @@index([userId])
+}
+
+enum OtpPurpose {
+  phone // citizen: sign-up and password reset (the frontend does not say which)
+  staff_login // admin second step, tied to the account
+}
+
+/// SMS codes. Only a hash of the code is stored.
+model OtpCode {
+  id         String     @id // "otp-…"
+  purpose    OtpPurpose
+  phoneKey   String // normalized phone the code was sent to
+  userId     String?
+  user       User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash   String
+  attempts   Int        @default(0)
+  expiresAt  DateTime
+  verifiedAt DateTime? // phone step: code checked by /auth/otp/verify
+  consumedAt DateTime? // used up by /auth/register, /auth/password/reset or admin login
+  createdAt  DateTime   @default(now())
+
+  @@index([purpose, phoneKey, createdAt])
+  @@index([userId])
+}
+
+/// Result of a successful identity check, waiting for /auth/register. Identity.token = id.
+model IdentityCheck {
+  id        String       @id // "idv-…"
+  method    VerifyMethod
+  fin       String
+  serial    String?
+  name      String
+  birthDate String
+  gender    Gender?
+  photo     String?
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime     @default(now())
+}
+
+/// Stand-in for the state ID registry (FIN → person). Used by sign-up now and /registry/lookup later.
+model RegistryPerson {
+  fin        String  @id
+  serial     String? // ID card serial: AZE12345678 or AA1234567
+  firstName  String
+  lastName   String
+  patronymic String  @default("")
+  birthDate  String // "dd.MM.yyyy"
+  gender     Gender
+  address    String  @default("")
+  photo      String?
+}
+
+/// Admin / manager actions. Append-only: never updated or deleted.
+model AuditEntry {
+  id        String   @id // "au-…"
+  at        DateTime @default(now())
+  actorId   String?
+  actorName String
+  action    String // Azerbaijani template, translated by the frontend
+  target    String
+  params    Json?
+
+  @@index([at])
 }

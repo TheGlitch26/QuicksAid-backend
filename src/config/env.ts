@@ -27,6 +27,12 @@ const schema = z.object({
 
   // Dev-only helpers (simulators, /dev routes). Always off in production.
   DEV_TOOLS: bool.default(false),
+  // Dev only: every SMS code is this value (e.g. 123456) so demos need no log reading. Needs DEV_TOOLS=true.
+  DEV_OTP_CODE: z
+    .string()
+    .regex(/^\d{6}$/, 'DEV_OTP_CODE must be 6 digits')
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
 });
 
 export type Env = z.infer<typeof schema>;
@@ -40,6 +46,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const env = parsed.data;
   if (env.NODE_ENV === 'production' && env.DEV_TOOLS) {
     throw new Error('DEV_TOOLS must be false in production');
+  }
+  if (env.DEV_OTP_CODE && !env.DEV_TOOLS) {
+    throw new Error('DEV_OTP_CODE works only with DEV_TOOLS=true');
   }
   return env;
 }

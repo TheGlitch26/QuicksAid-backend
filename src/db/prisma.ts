@@ -4,8 +4,15 @@ import { PrismaClient } from '../generated/prisma/client.js';
 
 export type Db = PrismaClient;
 
+/**
+ * `?schema=name` in DATABASE_URL selects a PostgreSQL schema, exactly as the Prisma CLI reads it
+ * (tests use `rtttym_test`). The pg driver does not know that parameter, so it is passed to the adapter instead.
+ */
 export function createDb(databaseUrl: string): Db {
-  const adapter = new PrismaPg({ connectionString: databaseUrl });
+  const url = new URL(databaseUrl);
+  const schema = url.searchParams.get('schema') ?? undefined;
+  url.searchParams.delete('schema');
+  const adapter = new PrismaPg({ connectionString: url.toString() }, schema ? { schema } : undefined);
   return new PrismaClient({ adapter });
 }
 

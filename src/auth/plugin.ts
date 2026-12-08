@@ -21,19 +21,12 @@ export interface AuthContext {
 }
 
 /**
- * Turns verified token claims into the caller. The DB-backed store (phase 1) also rejects revoked
- * sessions and blocked accounts and reads mustChangePassword. Returning null means "not signed in".
+ * Turns verified token claims into the caller (auth/sessions.ts: rejects revoked sessions and blocked
+ * accounts, reads mustChangePassword). Returning null means "not signed in".
  */
 export interface SessionStore {
   resolve(claims: TokenClaims): Promise<AuthContext | null>;
 }
-
-/** Phase 0 store: trusts any valid token. Replaced by the sessions table in phase 1. */
-export const statelessSessions: SessionStore = {
-  async resolve({ sub, role, sid }) {
-    return { userId: sub, role, sessionId: sid, mustChangePassword: false };
-  },
-};
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -70,6 +63,8 @@ export const authPlugin = fp<AuthPluginOptions>(
 export interface GuardOptions {
   /** Let a user with mustChangePassword through (only the change-password route). */
   allowPasswordChange?: boolean;
+  /** 403 text for the wrong role, e.g. T.adminOnly. */
+  deniedMessage?: string;
 }
 
 /** preHandler that requires a signed-in caller with one of the given roles ('any' = every role). */
@@ -80,7 +75,7 @@ export function guard(roles: readonly Role[] | 'any', options: GuardOptions = {}
     if (auth.mustChangePassword && !options.allowPasswordChange) {
       throw new ApiError(403, MSG.mustChangePassword, 'password_change_required');
     }
-    if (roles !== 'any' && !roles.includes(auth.role)) throw forbidden();
+    if (roles !== 'any' && !roles.includes(auth.role)) throw forbidden(options.deniedMessage);
   };
 }
 

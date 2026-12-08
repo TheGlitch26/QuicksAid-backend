@@ -48,14 +48,25 @@ Local database: `npm run db:start` (`prisma dev`, no Docker needed) or `docker c
 - [x] Contract types generated from `openapi.yaml`
 - [x] Tests: health, error format, validation, env, tokens, guards (19)
 
-### Phase 1 — Accounts and auth
-- [ ] Schema: `users`, `sessions`, `otp_codes`, `registry_people`, `audit_log`, `profiles` (identity part)
-- [ ] DB-backed `SessionStore`: revoked sessions and blocked accounts → 401 / 403
-- [ ] `POST /auth/login` for all roles: citizen (phone + password), dispatcher / manager with `desk` rules (exact 400 / 403 texts), admin two-step OTP
-- [ ] Citizen sign-up: `/auth/identity/verify` (method `id` against `registry_people`), `/auth/otp/request|verify` (code printed to the log by a console SMS provider), `/auth/register` (409 on a second account with the same FIN)
-- [ ] `/auth/password/reset`, `/auth/password/change` (`invited` → `active`), `/auth/logout`
-- [ ] Admin: `/admin/staff` CRUD, block / activate (not self), reset password (temporary password returned once), `/admin/audit`
-- [ ] Stubs for SIMA routes (`/auth/sima/*`) that answer clearly "not available yet"
+### Phase 1 — Accounts and auth ✅
+- [x] Schema: `User`, `Profile` (identity part), `Session`, `OtpCode`, `IdentityCheck`, `RegistryPerson`, `AuditEntry` (migration `phase1_accounts`)
+- [x] DB-backed sessions: logout, blocking and password resets end sessions at once (token → 401 → frontend logs out)
+- [x] `POST /auth/login` for all roles: citizen (phone + password), dispatcher / manager with `desk` rules (exact 400 / 403 texts, pending desk applied at login), admin two-step SMS code
+- [x] Citizen sign-up: `/auth/identity/verify` (FIN + serial against `RegistryPerson`), `/auth/otp/request|verify`, `/auth/register` (409 on a taken phone or FIN)
+- [x] `/auth/password/reset`, `/auth/password/change` (`invited` → `active`, other sessions end), `/auth/logout` (presence → offline)
+- [x] Admin: `/admin/staff` list / invite / edit / block / activate (not self) / reset password (temporary password returned once), `/admin/audit`
+- [x] SİMA routes answer 503 with a clear message (advanced feature)
+- [x] Brute-force limits: 10 password tries per account per 15 min, SMS code 5 tries / 30 s resend / 5 per hour
+- [x] Seed (`npm run db:seed`): the mock's demo accounts, demo citizen, registry, audit
+- [x] Tests on a separate `rtttym_test` schema (58 in total)
+
+Decisions made in phase 1:
+- `POST /auth/password/change` returns the **User itself**, as `mockApi.js` and CONTRACT.md do (API.md's `{ user }` is outdated).
+- Password reset: the frontend calls `/auth/otp/verify` and then `/auth/password/reset` with the **same code**, so verifying does not use the code up; reset does.
+- Sign-up by ID card requires the FIN to exist in the registry and the serial to match (the mock accepted any FIN). Demo identities: `7RT3M9A` + `AZE87654321`, `4PL9Q2Z` + `AZE11223344`.
+- Temporary staff passwords are `Tmp-` + 8 random characters (the mock used 4 digits).
+- Development: `DEV_OTP_CODE=123456` in `.env` makes every SMS code predictable (like the mock's "any 6 digits"). Without it, codes are random and printed to the server log.
+- `hasOpenWork()` (`src/domain/workload.ts`) always says "no" until calls (phase 4) and phone calls (phase 6) exist.
 
 ### Phase 2 — Reference data
 - [ ] `hospitals` (inactive ones only for admin; sorted by distance), `PATCH /admin/hospitals/:id`
@@ -97,8 +108,13 @@ Local database: `npm run db:start` (`prisma dev`, no Docker needed) or `docker c
 ## Later (advanced, not in core)
 SIMA login and registration · AI features · voice and file uploads (`POST /uploads`, multipart) · Web Push (VAPID) · real SMS provider · real telephony (SIP / WebRTC) and call recordings · crew tablet app endpoints · real geocoding (Nominatim / Google) · real ID registry · Redis for multi-instance WebSocket · shared `packages/shared` (types, triage, statuses) for web and mobile, which needs frontend changes.
 
+## Texts the frontend dictionary does not have yet
+The server sends these Azerbaijani texts; until `frontend/src/core/i18n/en.js` and `ru.js` get them, they show in Azerbaijani in every language. Full list with context: `src/lib/texts.ts` (marked `NEW`).
+- Phase 0: `Tapılmadı.` · `Bu əməliyyat üçün icazəniz yoxdur.` · `Çox sayda cəhd edildi. Bir neçə dəqiqədən sonra yenidən yoxlayın.`
+- Phase 1: `Telefon nömrəsi və ya şifrə yanlışdır.` · `Kodun vaxtı bitib. Yeni kod istəyin.` · `Bu FİN ilə şəxs reyestrdə tapılmadı.` · `Telefon nömrəsi təsdiqlənməyib. Kodu yenidən istəyin.` · `Bu nömrə ilə hesab artıq var. Daxil olun və ya şifrəni bərpa edin.` · `Bu şəxsiyyət vəsiqəsi ilə hesab artıq var. Daxil olun və ya şifrəni bərpa edin.` · `Şifrə ən azı 8 simvoldan ibarət olmalıdır.` · `SİMA ilə giriş hələ qoşulmayıb. Telefon nömrəsi və şifrə ilə daxil olun.` · `Müdir tapılmadı.` · `Ad və soyadı yazın.`
+
 ## Open questions (from frontend TODO / CONTRACT)
 - Which triage protocol 103 uses (MPDS, CBD, internal) and who approves the rules.
-- OTP: provider, code lifetime, attempt limit (default for now: 5 min, 5 attempts).
+- OTP: SMS provider (codes are logged for now; lifetime 5 min, 5 attempts, as implemented).
 - Registry dates: keep `dd.MM.yyyy` text or move to ISO (frontend change is small).
 - Help → support form has no endpoint yet (the receipt number is made in the browser).

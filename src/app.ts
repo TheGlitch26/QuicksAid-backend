@@ -2,23 +2,30 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
 import type { Env } from './config/env.js';
+import type { AppContext } from './context.js';
 import type { Db } from './db/prisma.js';
-import { authPlugin, statelessSessions, type SessionStore } from './auth/plugin.js';
+import { authPlugin, type SessionStore } from './auth/plugin.js';
+import { createOtpService } from './auth/otp.js';
+import { createSessionService } from './auth/sessions.js';
 import { createTokenService, type TokenService } from './auth/tokens.js';
+import { createRateLimiter } from './lib/rate-limit.js';
 import { errorsPlugin } from './plugins/errors.js';
 import { healthRoutes } from './modules/health/routes.js';
 import { apiRoutes } from './routes.js';
+import { consoleSms, type SmsSender } from './services/sms.js';
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 
 export interface AppDeps {
   env: Env;
   db: Db;
   tokens?: TokenService;
+  /** Overrides the DB session check (guard tests without a database). */
   sessions?: SessionStore;
+  sms?: SmsSender;
 }
 
-export async function buildApp({ env, db, tokens, sessions }: AppDeps): Promise<FastifyInstance> {
+export async function buildApp({ env, db, tokens, sessions, sms }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({
     logger:
       env.LOG_LEVEL === 'silent'
@@ -34,6 +41,22 @@ export async function buildApp({ env, db, tokens, sessions }: AppDeps): Promise<
   });
 
   const tokenService = tokens ?? createTokenService(env.JWT_SECRET, env.JWT_ISSUER);
+  const sessionService = createSessionService(db, tokenService, { citizen: env.CITIZEN_TOKEN_TTL, staff: env.STAFF_TOKEN_TTL });
+  const smsSender = sms ?? consoleSms(app.log);
+
+  const ctx: AppContext = {
+    env,
+    db,
+    tokens: tokenService,
+    sessions: sessionService,
+    sms: smsSender,
+    otp: createOtpService(db, smsSender, { fixedCode: env.DEV_TOOLS ? env.DEV_OTP_CODE : undefined }),
+    limits: {
+      login: createRateLimiter({ limit: 10, windowMs: 15 * 60_000 }),
+      identity: createRateLimiter({ limit: 20, windowMs: 10 * 60_000 }),
+    },
+  };
+  app.decorate('ctx', ctx);
 
   await app.register(errorsPlugin);
   await app.register(cors, {
@@ -41,9 +64,7 @@ export async function buildApp({ env, db, tokens, sessions }: AppDeps): Promise<
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'Accept-Language'],
   });
-  await app.register(authPlugin, { tokens: tokenService, sessions: sessions ?? statelessSessions });
-
-  app.decorate('deps', { env, db, tokens: tokenService });
+  await app.register(authPlugin, { tokens: tokenService, sessions: sessions ?? sessionService });
 
   await app.register(healthRoutes, { db, version: VERSION });
   await app.register(apiRoutes, { prefix: env.API_PREFIX });
@@ -54,10 +75,4 @@ export async function buildApp({ env, db, tokens, sessions }: AppDeps): Promise<
 function parseOrigins(value: string): true | string[] {
   const list = value.split(',').map((item) => item.trim()).filter(Boolean);
   return list.includes('*') ? true : list;
-}
-
-declare module 'fastify' {
-  interface FastifyInstance {
-    deps: { env: Env; db: Db; tokens: TokenService };
-  }
 }
