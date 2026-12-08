@@ -1,0 +1,15 @@
+// RTTTYM database schema. JSON shapes the frontend expects: ../frontend/docs/CONTRACT.md
+// Models are added phase by phase (see PLAN.md). Phase 0 has no tables yet.
+
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated/prisma"
+  runtime                = "nodejs"
+  moduleFormat           = "esm"
+  generatedFileExtension = "ts"
+  importFileExtension    = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}

@@ -1,0 +1,14 @@
+# Store every text file with LF line endings, whatever the OS, so Windows and Mac/Linux
+# checkouts never show whole-file diffs or false conflicts.
+* text=auto eol=lf
+
+# Windows-only scripts keep CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary files: never touch
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary
