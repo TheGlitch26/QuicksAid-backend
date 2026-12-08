@@ -4,8 +4,7 @@ import { execSync } from 'node:child_process';
 import 'dotenv/config';
 import pg from 'pg';
 import type { TestProject } from 'vitest/node';
-
-export const TEST_SCHEMA = 'rtttym_test';
+import { TEST_SCHEMA } from './schema.js';
 
 declare module 'vitest' {
   export interface ProvidedContext {
@@ -33,4 +32,13 @@ export default async function setup(project: TestProject) {
 
   execSync('npx prisma migrate deploy', { env: { ...process.env, DATABASE_URL: url.toString() }, stdio: 'pipe' });
   project.provide('testDatabaseUrl', url.toString());
+
+  // `prisma dev` serves every client from one session, so the search_path the CLI set for rtttym_test
+  // would outlive this run and catch unqualified SQL from other clients. Put it back afterwards.
+  return async () => {
+    const after = new pg.Client({ connectionString: plain.toString() });
+    await after.connect();
+    await after.query('RESET search_path');
+    await after.end();
+  };
 }

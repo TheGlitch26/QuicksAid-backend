@@ -1,4 +1,4 @@
-// /admin/* — staff accounts and the audit log (phase 1). Hospitals and ambulances follow in phase 2.
+// /admin/* — staff accounts, hospitals, crews and the audit log. Admin only.
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { caller, guard } from '../../auth/plugin.js';
@@ -6,6 +6,7 @@ import { unauthorized } from '../../lib/errors.js';
 import { T } from '../../lib/texts.js';
 import { parse } from '../../lib/validate.js';
 import { listAudit } from '../audit/service.js';
+import { createResourceAdminService } from './resources.service.js';
 import { createStaffService, type Actor } from './staff.service.js';
 
 const StaffCreateRequest = z.object({
@@ -21,9 +22,23 @@ const StaffUpdateRequest = z.object({
 });
 const StaffStatusRequest = z.object({ status: z.enum(['active', 'blocked']) });
 const IdParam = z.object({ id: z.string().max(60) });
+const HospitalUpdateRequest = z.object({
+  emergency: z.enum(['open', 'limited', 'closed']).optional(),
+  active: z.boolean().optional(),
+  freeBeds: z.number().finite().nullish(),
+});
+const AmbulanceCreateRequest = z.object({
+  id: z.string().max(20),
+  provider: z.enum(['government', 'private']),
+  service: z.string().max(20),
+  type: z.string().max(80),
+  crew: z.string().max(120),
+});
+const AmbulanceUpdateRequest = z.object({ status: z.enum(['available', 'service']) });
 
 export const adminRoutes: FastifyPluginAsync = async (app) => {
   const staff = createStaffService(app.ctx);
+  const resources = createResourceAdminService(app.ctx);
 
   // Every route in this plugin is admin-only.
   app.addHook('preHandler', guard(['admin'], { deniedMessage: T.adminOnly }));
@@ -53,6 +68,19 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
   app.post('/admin/staff/:id/reset-password', async (request) => {
     const { id } = parse(IdParam, request.params);
     return staff.resetPassword(await actor(request), id);
+  });
+
+  // Hospitals and crews (GET /hospitals and GET /ambulances are shared: modules/resources)
+  app.patch('/admin/hospitals/:id', async (request) => {
+    const { id } = parse(IdParam, request.params);
+    return resources.updateHospital(await actor(request), id, parse(HospitalUpdateRequest, request.body));
+  });
+
+  app.post('/admin/ambulances', async (request) => resources.addAmbulance(await actor(request), parse(AmbulanceCreateRequest, request.body)));
+
+  app.patch('/admin/ambulances/:id', async (request) => {
+    const { id } = parse(IdParam, request.params);
+    return resources.updateAmbulance(await actor(request), id, parse(AmbulanceUpdateRequest, request.body).status);
   });
 
   app.get('/admin/audit', async () => listAudit(app.ctx.db));

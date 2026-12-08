@@ -4,7 +4,9 @@ import type { Db } from './db/prisma.js';
 import type { OtpService } from './auth/otp.js';
 import type { SessionService } from './auth/sessions.js';
 import type { TokenService } from './auth/tokens.js';
+import type { Geocoder } from './geo/geocoder.js';
 import type { RateLimiter } from './lib/rate-limit.js';
+import type { EventBus } from './realtime/bus.js';
 import type { SmsSender } from './services/sms.js';
 
 export interface AppContext {
@@ -14,6 +16,9 @@ export interface AppContext {
   sessions: SessionService;
   otp: OtpService;
   sms: SmsSender;
+  /** Real-time changes for the WebSocket layer (channels from API.md). */
+  events: EventBus;
+  geocoder: Geocoder;
   limits: {
     /** Password guessing: per account. */
     login: RateLimiter;

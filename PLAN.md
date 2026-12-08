@@ -29,7 +29,7 @@ Local database: `npm run db:start` (`prisma dev`, no Docker needed) or `docker c
 | --- | --- |
 | Accounts | `users` (all roles; staff columns nullable), `sessions`, `otp_codes`, `registry_people` (stand-in for the state ID registry) |
 | Citizen | `profiles` (1:1 with user), `medical_records`, `family_connections` (FamilyMember and FamilyLink are two views of one row) |
-| Resources | `hospitals`, `ambulances`, `pharmacies`, `places` (address search), `reasons` (call types managed by the manager) |
+| Resources | `hospitals`, `ambulances`, `pharmacies`, `geo/search` (address search; the place list stays in code, see phase 2), `reasons` (call types managed by the manager) |
 | Calls | `calls` (JSONB for address, forOther, refusal, manualClose, medical snapshot, doctor, voice, rating) + `call_events`, `call_messages`, `call_notes`, `family_replies`; Postgres sequence for `protocol` |
 | Phone desk | `phone_calls` |
 | Medications | `medications`, `intakes` (unique on med + date + time) |
@@ -68,12 +68,23 @@ Decisions made in phase 1:
 - Development: `DEV_OTP_CODE=123456` in `.env` makes every SMS code predictable (like the mock's "any 6 digits"). Without it, codes are random and printed to the server log.
 - `hasOpenWork()` (`src/domain/workload.ts`) always says "no" until calls (phase 4) and phone calls (phase 6) exist.
 
-### Phase 2 — Reference data
-- [ ] `hospitals` (inactive ones only for admin; sorted by distance), `PATCH /admin/hospitals/:id`
-- [ ] `ambulances` (+ `activeCall` for staff), `POST/PATCH /admin/ambulances`
-- [ ] `pharmacies` (open now / hours), `GET /geo/search` over seeded `places`
-- [ ] `reasons`: visibility by role (anonymous and citizen / dispatcher / manager), manager create / update rules, audit
-- [ ] Port `reference.js`, `places.js`, `geo.js` to `src/domain/`
+### Phase 2 — Reference data ✅
+- [x] Schema: `Hospital`, `Ambulance`, `Pharmacy`, `Reason` (migration `phase2_reference`); seeded from `mock.js` (10 hospitals, 17 crews, 6 pharmacies, 30 call types)
+- [x] `GET /hospitals` (inactive ones only for the admin; nearest first), `PATCH /admin/hospitals/:id` (emergency status, active, free beds; one audit entry per change)
+- [x] `GET /ambulances` (`activeCall` for staff only), `POST /admin/ambulances` (code checked, 409 on a taken code, service must belong to the provider), `PATCH /admin/ambulances/:id` (in / out of service); crew changes publish `unit.updated` on the `units` channel
+- [x] `GET /pharmacies` (hours or `null` = 24/7; nearest first), `GET /geo/search`
+- [x] `/reasons`: public GET (anonymous and citizen → active SOS types; dispatcher → active; manager / admin → all), manager-only create / update with the mock's rules, audit texts and `reason.upserted` event
+- [x] `reference.js`, `places.js`, `geo.js`, triage rules ported to `src/domain/` and `src/geo/`
+- [x] Tests: 83 in total
+
+Decisions made in phase 2:
+- Distances are measured from optional `?lat=&lng=` on `/hospitals` and `/pharmacies`. The frontend does not send a location yet, so the default is the centre of the mock's demo map (`DEFAULT_ORIGIN`, `src/domain/geo.ts`).
+- Places for `/geo/search` stay in code (`src/geo/geocoder.ts`) behind a `Geocoder` interface instead of a DB table: they are a stand-in until a real map service is chosen, which then replaces only that interface.
+- `activeCall` on crews is always `null` until calls exist (phase 4: `src/domain/units.ts`).
+- Real-time events are published on the in-process bus (`src/realtime/bus.ts`) now; phase 5 delivers them over WebSocket.
+- Call-type names are compared with Azerbaijani case rules (`İnfarkt` = `infarkt`), and a renamed type is checked for the 60-character limit too (the mock checked it only on create).
+- New crews start at a random point in the service area, as in the mock, until GPS exists.
+- Local database: `prisma dev` serves every client from **one** PostgreSQL session, so a `search_path` set by one client stays for the others. `DATABASE_URL` therefore names `schema=public` explicitly, the tests reset `search_path` when they finish, and the test reset empties only the `rtttym_test` schema by name. `prisma migrate dev` needs `SHADOW_DATABASE_URL` (prisma dev's second port) because the shadow database cannot be created there.
 
 ### Phase 3 — Citizen data
 - [ ] `GET/PATCH /profile` (registry fields read-only), `POST /profile/records` (hospital only)
@@ -111,6 +122,7 @@ SIMA login and registration · AI features · voice and file uploads (`POST /upl
 ## Texts the frontend dictionary does not have yet
 The server sends these Azerbaijani texts; until `frontend/src/core/i18n/en.js` and `ru.js` get them, they show in Azerbaijani in every language. Full list with context: `src/lib/texts.ts` (marked `NEW`).
 - Phase 0: `Tapılmadı.` · `Bu əməliyyat üçün icazəniz yoxdur.` · `Çox sayda cəhd edildi. Bir neçə dəqiqədən sonra yenidən yoxlayın.`
+- Phase 2: `Ekipaj kodunu düzgün yazın, məsələn: TTY-30.` · `Bu briqada tipində belə xidmət yoxdur.` · `Briqadanın tipini və tərkibini yazın.` · audit action `Çağırış növü dəyişdi` (the mock logs it; the dictionary has no entry)
 - Phase 1: `Telefon nömrəsi və ya şifrə yanlışdır.` · `Kodun vaxtı bitib. Yeni kod istəyin.` · `Bu FİN ilə şəxs reyestrdə tapılmadı.` · `Telefon nömrəsi təsdiqlənməyib. Kodu yenidən istəyin.` · `Bu nömrə ilə hesab artıq var. Daxil olun və ya şifrəni bərpa edin.` · `Bu şəxsiyyət vəsiqəsi ilə hesab artıq var. Daxil olun və ya şifrəni bərpa edin.` · `Şifrə ən azı 8 simvoldan ibarət olmalıdır.` · `SİMA ilə giriş hələ qoşulmayıb. Telefon nömrəsi və şifrə ilə daxil olun.` · `Müdir tapılmadı.` · `Ad və soyadı yazın.`
 
 ## Open questions (from frontend TODO / CONTRACT)

@@ -8,13 +8,15 @@ import { authPlugin, type SessionStore } from './auth/plugin.js';
 import { createOtpService } from './auth/otp.js';
 import { createSessionService } from './auth/sessions.js';
 import { createTokenService, type TokenService } from './auth/tokens.js';
+import { localGeocoder, type Geocoder } from './geo/geocoder.js';
 import { createRateLimiter } from './lib/rate-limit.js';
+import { createEventBus, type EventBus } from './realtime/bus.js';
 import { errorsPlugin } from './plugins/errors.js';
 import { healthRoutes } from './modules/health/routes.js';
 import { apiRoutes } from './routes.js';
 import { consoleSms, type SmsSender } from './services/sms.js';
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 
 export interface AppDeps {
   env: Env;
@@ -23,9 +25,11 @@ export interface AppDeps {
   /** Overrides the DB session check (guard tests without a database). */
   sessions?: SessionStore;
   sms?: SmsSender;
+  events?: EventBus;
+  geocoder?: Geocoder;
 }
 
-export async function buildApp({ env, db, tokens, sessions, sms }: AppDeps): Promise<FastifyInstance> {
+export async function buildApp({ env, db, tokens, sessions, sms, events, geocoder }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({
     logger:
       env.LOG_LEVEL === 'silent'
@@ -50,6 +54,8 @@ export async function buildApp({ env, db, tokens, sessions, sms }: AppDeps): Pro
     tokens: tokenService,
     sessions: sessionService,
     sms: smsSender,
+    events: events ?? createEventBus(),
+    geocoder: geocoder ?? localGeocoder,
     otp: createOtpService(db, smsSender, { fixedCode: env.DEV_TOOLS ? env.DEV_OTP_CODE : undefined }),
     limits: {
       login: createRateLimiter({ limit: 10, windowMs: 15 * 60_000 }),

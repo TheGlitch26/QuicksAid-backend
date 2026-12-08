@@ -47,6 +47,23 @@ export const T = {
   managerNotFound: 'Müdir tapılmadı.', // NEW
   cannotBlockSelf: 'Öz hesabınızı bloklaya bilməzsiniz.',
   nameRequired: 'Ad və soyadı yazın.', // NEW
+
+  // Admin: hospitals and crews
+  hospitalNotFound: 'Xəstəxana tapılmadı.',
+  ambulanceNotFound: 'Ekipaj tapılmadı.',
+  ambulanceExists: 'Bu kodla ekipaj artıq var.',
+  invalidAmbulanceCode: 'Ekipaj kodunu düzgün yazın, məsələn: TTY-30.', // NEW
+  invalidService: 'Bu briqada tipində belə xidmət yoxdur.', // NEW
+  unitDetailsRequired: 'Briqadanın tipini və tərkibini yazın.', // NEW
+
+  // Call types (manager)
+  reasonNotFound: 'Çağırış növü tapılmadı.',
+  reasonNameRequired: 'Növün adını yazın.',
+  reasonNameTooLong: 'Ad 60 simvoldan uzun olmamalıdır.',
+  reasonExists: 'Bu adda növ artıq var.',
+  builtInName: 'Sabit növün adı dəyişdirilmir.',
+  otherAlwaysActive: '«Digər» növü həmişə aktiv qalır.',
+  otherAlwaysCitizen: '«Digər» vətəndaş tətbiqində həmişə qalır.',
 } as const;
 
 // Audit actions (AuditEntry.action), same strings as the mock.
@@ -58,4 +75,13 @@ export const AUDIT = {
   accountBlocked: 'Hesab bloklandı',
   accountActivated: 'Hesab aktivləşdirildi',
   passwordReset: 'Şifrə sıfırlandı',
+  hospitalActivated: 'Xəstəxana aktivləşdirildi',
+  hospitalDeactivated: 'Xəstəxana deaktiv edildi',
+  emergencyChanged: 'Təcili qəbul statusu yeniləndi',
+  bedsChanged: 'Boş yer sayı yeniləndi',
+  unitToService: 'Ekipaj texniki baxışa göndərildi',
+  unitBackInService: 'Ekipaj xəttə qaytarıldı',
+  unitAdded: 'Yeni ekipaj əlavə edildi',
+  reasonAdded: 'Yeni çağırış növü',
+  reasonChanged: 'Çağırış növü dəyişdi', // NEW (audit only)
 } as const;

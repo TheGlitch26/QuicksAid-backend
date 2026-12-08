@@ -186,3 +186,90 @@ model AuditEntry {
 
   @@index([at])
 }
+
+// ——— Reference data (phase 2) ———
+
+enum Provider {
+  government
+  private
+}
+
+enum ServiceType {
+  ambulance
+  moto
+  air
+  disaster
+  doctor
+  transport
+}
+
+enum EmergencyStatus {
+  open
+  limited
+  closed
+}
+
+enum AmbulanceStatus {
+  available // on the line
+  service // in maintenance: never suggested to dispatchers
+}
+
+/// Hospital. Inactive ones are shown only to the admin.
+model Hospital {
+  id        String          @id // "gov-1", "private-1"
+  type      Provider
+  name      String
+  short     String
+  address   String
+  emergency EmergencyStatus @default(open)
+  freeBeds  Int?
+  active    Boolean         @default(true)
+  lat       Float
+  lng       Float
+  updatedAt DateTime        @updatedAt
+}
+
+/// Crew / vehicle: ambulance, moto, helicopter, home doctor… "Busy" is derived from calls (phase 4).
+model Ambulance {
+  id        String          @id // code: "TTY-07"
+  provider  Provider
+  service   ServiceType
+  type      String // "Reanimasiya (ALS)"
+  crew      String // "2 paramedik, 1 həkim"
+  phone     String?
+  status    AmbulanceStatus @default(available)
+  lat       Float // live GPS later; base position for now
+  lng       Float
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+}
+
+model Pharmacy {
+  id       String  @id // "ph-1"
+  name     String
+  address  String
+  opensAt  String? // "08:00"; both null → open 24 hours
+  closesAt String?
+  lat      Float
+  lng      Float
+}
+
+/// Call types managed by the manager (API.md → "Çağırış növləri"). Built-in ids are the symptom ids
+/// ("chest", "choking"…), manager-created ones are "rsn-…". Ordered by `position`: built-ins, custom, "other" last.
+model Reason {
+  id            String    @id
+  label         String
+  labelKey      String    @unique // lower-cased label: names are unique regardless of case
+  icon          String
+  priority      Int // 1–5, starting triage score
+  redFlag       Boolean   @default(false)
+  active        Boolean   @default(true)
+  builtIn       Boolean   @default(false)
+  citizen       Boolean   @default(false) // shown on the citizen app's SOS screen
+  position      Int
+  updatedAt     DateTime? // null until a manager changes it
+  updatedByName String?
+  createdAt     DateTime  @default(now())
+
+  @@index([position])
+}

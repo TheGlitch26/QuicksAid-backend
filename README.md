@@ -10,12 +10,12 @@ npm install
 cp .env.example .env          # then set JWT_SECRET (32+ random characters)
 
 npm run db:start              # local PostgreSQL via `prisma dev` (no Docker needed)
-npx prisma dev ls             # copy its DATABASE_URL into .env
-#   or: docker compose up -d  → DATABASE_URL=postgresql://rtttym:rtttym@localhost:5432/rtttym
+npx prisma dev ls             # copy its DATABASE_URL into .env and add &schema=public
+#   or: docker compose up -d  → DATABASE_URL=postgresql://rtttym:rtttym@localhost:5432/rtttym?schema=public
 
 npm run db:generate           # Prisma client
 npm run db:deploy             # create the tables
-npm run db:seed               # demo accounts and data (safe to run again)
+npm run db:seed               # demo accounts, hospitals, crews, pharmacies, call types (safe to run again)
 npm run dev                   # http://localhost:8080  ·  GET /health
 ```
 
@@ -39,7 +39,7 @@ Citizen sign-up with an ID card: FIN `7RT3M9A` + serial `AZE87654321`, or `4PL9Q
 
 ## Tests
 
-`npm test` needs the local database running. Tests use their own schema (`rtttym_test`), recreated on every run, so your dev data is never touched.
+`npm test` needs the local database running. Tests use their own schema (`rtttym_test`), recreated on every run, so your dev data is never touched. Keep `schema=public` in `DATABASE_URL`: prisma dev shares one session between clients (see PLAN.md → phase 2 decisions).
 
 ## Scripts
 
@@ -49,7 +49,7 @@ Citizen sign-up with an ID card: FIN `7RT3M9A` + serial `AZE87654321`, or `4PL9Q
 | `build` / `start` | Compile to `dist/` and run it |
 | `typecheck` / `test` | `tsc --noEmit` / Vitest |
 | `db:start` / `db:stop` | Local PostgreSQL (`prisma dev`, server name `rtttym`) |
-| `db:migrate` / `db:deploy` | Create and apply migrations (dev) / apply only (prod) |
+| `db:migrate` / `db:deploy` | Create and apply migrations (dev; needs `SHADOW_DATABASE_URL` with prisma dev) / apply only (prod) |
 | `db:seed` / `db:reset` | Demo data / wipe the database, re-apply migrations and seed |
 | `db:generate` / `db:studio` | Prisma client / database browser |
 | `contract:types` | Regenerate `src/contract/openapi.d.ts` from `../frontend/docs/openapi.yaml` |

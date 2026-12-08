@@ -5,7 +5,9 @@ import { buildApp } from '../src/app.js';
 import { loadEnv } from '../src/config/env.js';
 import { createDb, type Db } from '../src/db/prisma.js';
 import { seedAccounts } from '../src/seed/accounts.js';
+import { seedReference } from '../src/seed/reference.js';
 import type { SmsSender } from '../src/services/sms.js';
+import { TEST_SCHEMA } from './setup/schema.js';
 
 export interface SentSms {
   phone: string;
@@ -26,6 +28,7 @@ export interface TestContext {
 /** Call once at the top of a test file. */
 export function useTestDb(): TestContext {
   const databaseUrl = inject('testDatabaseUrl');
+  if (new URL(databaseUrl).searchParams.get('schema') !== TEST_SCHEMA) throw new Error(`Tests only run on the ${TEST_SCHEMA} schema`);
   const env = loadEnv({
     NODE_ENV: 'test',
     LOG_LEVEL: 'silent',
@@ -46,6 +49,7 @@ export function useTestDb(): TestContext {
     await ctx.app?.close();
     await truncateAll(db);
     await seedAccounts(db);
+    await seedReference(db);
     sms.length = 0;
     // A fresh app per test also resets the in-memory rate limiters.
     ctx.app = await buildApp({ env, db, sms: sender });
@@ -80,11 +84,13 @@ export function useTestDb(): TestContext {
   return ctx;
 }
 
+/** Empties the test schema only — named explicitly, never `current_schema()` (prisma dev shares one session). */
 async function truncateAll(db: Db) {
   const rows = await db.$queryRawUnsafe<Array<{ tablename: string }>>(
-    `SELECT tablename FROM pg_tables WHERE schemaname = current_schema() AND tablename <> '_prisma_migrations'`,
+    `SELECT tablename FROM pg_tables WHERE schemaname = $1 AND tablename <> '_prisma_migrations'`,
+    TEST_SCHEMA,
   );
-  if (rows.length) await db.$executeRawUnsafe(`TRUNCATE ${rows.map((r) => `"${r.tablename}"`).join(', ')} CASCADE`);
+  if (rows.length) await db.$executeRawUnsafe(`TRUNCATE ${rows.map((r) => `"${TEST_SCHEMA}"."${r.tablename}"`).join(', ')} CASCADE`);
 }
 
 export const DEMO = {
