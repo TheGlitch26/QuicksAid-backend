@@ -9,6 +9,7 @@ import { createOtpService } from './auth/otp.js';
 import { createSessionService } from './auth/sessions.js';
 import { createTokenService, type TokenService } from './auth/tokens.js';
 import { localGeocoder, type Geocoder } from './geo/geocoder.js';
+import { serializeRequest } from './lib/log.js';
 import { createRateLimiter } from './lib/rate-limit.js';
 import { createEventBus, type EventBus } from './realtime/bus.js';
 import { errorsPlugin } from './plugins/errors.js';
@@ -27,21 +28,36 @@ export interface AppDeps {
   sms?: SmsSender;
   events?: EventBus;
   geocoder?: Geocoder;
+  /** Where log lines go (tests read them); stdout by default. */
+  logStream?: { write(line: string): void };
 }
 
-export async function buildApp({ env, db, tokens, sessions, sms, events, geocoder }: AppDeps): Promise<FastifyInstance> {
+export async function buildApp({ env, db, tokens, sessions, sms, events, geocoder, logStream }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({
     logger:
       env.LOG_LEVEL === 'silent'
         ? false
         : {
             level: env.LOG_LEVEL,
-            // Never write tokens or passwords to logs.
-            redact: ['req.headers.authorization', 'req.query.token', '*.password', '*.current', '*.next', '*.code'],
+            // Never write tokens or passwords to logs (lib/log.ts also strips them from URLs).
+            redact: ['req.headers.authorization', '*.password', '*.current', '*.next'],
+            serializers: { req: serializeRequest },
+            ...(logStream ? { stream: logStream } : {}),
           },
     // Profile photos arrive as data URLs inside JSON until the upload endpoint exists (CONTRACT.md).
     bodyLimit: 6 * 1024 * 1024,
     trustProxy: true,
+  });
+
+  // The frontend sends Content-Type: application/json on every request, also on those without a body
+  // (DELETE, POST /family/:id/accept, /auth/logout…). Fastify refuses such an empty JSON body by default;
+  // here it simply means "no body". Anything else goes to Fastify's own safe JSON parser.
+  const parseJson = app.getDefaultJsonParser('error', 'error');
+  app.removeContentTypeParser('application/json');
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (request, body, done) => {
+    const text = typeof body === 'string' ? body : body.toString('utf8');
+    if (text.trim() === '') return done(null, undefined);
+    return parseJson(request, text, done);
   });
 
   const tokenService = tokens ?? createTokenService(env.JWT_SECRET, env.JWT_ISSUER);

@@ -74,7 +74,8 @@ export function useTestDb(): TestContext {
       method,
       url: `/api/v1${path}`,
       ...(body !== undefined ? { payload: body as object } : {}),
-      headers: token ? { authorization: `Bearer ${token}` } : {},
+      // Like the frontend's client.js: Content-Type is sent on every request, with or without a body.
+      headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
     });
 
   ctx.login = async (credentials) => {

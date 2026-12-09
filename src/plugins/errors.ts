@@ -12,6 +12,8 @@ export const errorsPlugin = fp(
   async (app) => {
     app.setErrorHandler((error, request, reply) => {
       if (error instanceof ApiError) {
+        // Expected refusals (wrong code, no access…): one line with the reason, so a 400 in the log can be explained.
+        request.log.info({ code: error.code, status: error.status }, 'request refused');
         return reply.status(error.status).send(errorBody(error));
       }
 

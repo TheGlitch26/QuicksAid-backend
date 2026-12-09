@@ -5,7 +5,9 @@ import { loadEnv } from '../src/config/env.js';
 import { conflict } from '../src/lib/errors.js';
 import { msg, parse } from '../src/lib/validate.js';
 import { newId } from '../src/lib/ids.js';
-import { fakeDb, makeApp } from './helpers.js';
+import { buildApp } from '../src/app.js';
+import { safeUrl } from '../src/lib/log.js';
+import { fakeDb, makeApp, testEnv } from './helpers.js';
 
 let app: FastifyInstance | undefined;
 afterEach(async () => {
@@ -55,6 +57,19 @@ describe('error format { message, code }', () => {
     expect(res.json()).toEqual({ message: 'Sorğu yerinə yetirilmədi.', code: 'bad_request' });
   });
 
+  it('an empty body with Content-Type: application/json means "no body" (the frontend sends that header always)', async () => {
+    app = await makeApp();
+    app.post('/t/empty', async (req) => ({ body: req.body ?? null }));
+    app.delete('/t/empty', async () => ({ ok: true }));
+    const headers = { 'content-type': 'application/json' };
+    expect((await app.inject({ method: 'POST', url: '/t/empty', headers })).json()).toEqual({ body: null });
+    expect((await app.inject({ method: 'POST', url: '/t/empty', headers, payload: '  ' })).json()).toEqual({ body: null });
+    expect((await app.inject({ method: 'DELETE', url: '/t/empty', headers })).json()).toEqual({ ok: true });
+    expect((await app.inject({ method: 'POST', url: '/t/empty', headers, payload: '{"a":1}' })).json()).toEqual({ body: { a: 1 } });
+    // Fastify's own safe parser still runs for real bodies.
+    expect((await app.inject({ method: 'POST', url: '/t/empty', headers, payload: '{"__proto__":{"x":1}}' })).statusCode).toBe(400);
+  });
+
   it('unexpected exceptions → 500 without leaking details', async () => {
     app = await makeApp();
     app.get('/t/boom', async () => {
@@ -90,6 +105,28 @@ describe('env', () => {
 
   it('refuses dev tools in production', () => {
     expect(() => loadEnv({ NODE_ENV: 'production', DATABASE_URL: 'x', JWT_SECRET: 'a'.repeat(40), DEV_TOOLS: 'true' })).toThrowError(/DEV_TOOLS/);
+  });
+});
+
+describe('logs', () => {
+  it('never contain the token from /ws?token=… (or codes and passwords in a URL)', () => {
+    expect(safeUrl('/ws?token=eyJhbGciOi.abc.def')).toBe('/ws?token=[redacted]');
+    expect(safeUrl('/x?a=1&code=123456&TOKEN=t#h')).toBe('/x?a=1&code=[redacted]&TOKEN=[redacted]#h');
+    expect(safeUrl('/api/v1/geo/search?q=nizami')).toBe('/api/v1/geo/search?q=nizami');
+  });
+
+  it('a real request with a token in the URL is logged without it, and refusals log their reason', async () => {
+    const lines: string[] = [];
+    app = await buildApp({ env: { ...testEnv, LOG_LEVEL: 'info' }, db: fakeDb(), logStream: { write: (line) => lines.push(line) } });
+    app.post('/t/refuse', async () => {
+      throw conflict('Bu kodla ekipaj artıq var.', 'ambulance_exists');
+    });
+    await app.inject({ method: 'GET', url: '/ws?token=eyJ.secret-token.sig' });
+    await app.inject({ method: 'POST', url: '/t/refuse' });
+    const log = lines.join('');
+    expect(log).toContain('/ws?token=[redacted]');
+    expect(log).not.toContain('secret-token');
+    expect(lines.map((line) => JSON.parse(line)).find((entry) => entry.msg === 'request refused')).toMatchObject({ code: 'ambulance_exists', status: 409 });
   });
 });
 
