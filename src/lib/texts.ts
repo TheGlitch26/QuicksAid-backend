@@ -88,6 +88,45 @@ export const T = {
   daysRequired: 'Ən azı bir gün seçin.',
   duplicateTimes: 'Eyni saat iki dəfə seçilib. Saatları fərqli edin.',
   endBeforeStart: 'Bitmə tarixi başlamadan əvvəl ola bilməz.',
+
+  // Calls
+  callNotFound: 'Çağırış tapılmadı.',
+  callTaken: 'Bu çağırışı artıq başqa dispetçer qəbul edib.',
+  acceptDispatcherOnly: 'Çağırışı yalnız dispetçer qəbul edir.',
+  otherDispatchersCall: 'Bu çağırış başqa dispetçerə aiddir.',
+  phoneSheetOnly: 'Zəng vərəqəsini yalnız zəng dispetçeri yaradır.',
+  reasonRequired: 'Çağırışın səbəbini seçin.',
+  callerPhoneRequired: 'Çağıran şəxsin nömrəsini yazın.',
+  addressRequired: 'Ünvanı yazın: rayon və küçə.',
+  finLength: 'FİN 7 simvol olmalıdır.',
+  registryNotFound: 'Bu FİN ilə şəxs tapılmadı (demo). Məlumatı əl ilə yazın.',
+  transferNotFound: 'Çağırış və ya dispetçer tapılmadı.',
+  cannotCancel: 'Bu mərhələdə çağırışı ləğv etmək olmur.',
+  stepNotAllowed: 'Bu addıma indi keçmək olmur.',
+  crewRequired: 'Əvvəl ekipaj təyin edin.',
+  hospitalRequired: 'Xəstəxananı seçin.',
+  badOutcome: 'Nəticə yanlışdır.',
+  doctorRefusalOnScene: 'Həkimə imtina yalnız ekipaj yerində olanda qeyd olunur.',
+  refusalCrewOnScene: 'Ekipaj yerindədir: «Həkimə imtina» seçin.',
+  refusalByRequired: 'Çağırışı ləğv edən şəxsi yazın.',
+  manualReasonRequired: 'Əl ilə bağlamanın səbəbini yazın.',
+  severityReasonRequired: 'Prioriteti dəyişmək üçün səbəb yazın.',
+  outsideServiceArea: 'Ünvan xidmət ərazisindən kənardadır.',
+  emptyMessage: 'Mesaj boşdur.',
+  emptyNote: 'Qeyd boşdur.',
+  noPermission: 'İcazə yoxdur.',
+  replyFailed: 'Cavab göndərilmədi.',
+} as const;
+
+/** Words the server writes into calls (mockApi.js), all in the dictionary. */
+export const CALL_WORDS = {
+  unknownPerson: 'Naməlum şəxs',
+  unknownPatient: 'Naməlum xəstə',
+  noLocation: 'Məkan paylaşılmır',
+  notShared: 'Paylaşılmır',
+  noConditions: 'Qeyd yoxdur',
+  byPhone: 'Telefonla',
+  system: 'Sistem',
 } as const;
 
 // Notification templates (title / body). The frontend translates them and fills {params}.
@@ -97,6 +136,14 @@ export const NOTE = {
   joinRequested: { title: '{name} ailə dəvətinizə qoşulmaq istəyir', body: 'Ailə bölməsində təsdiqləyin.' }, // NEW (both)
   medicationDue: { title: 'Dərman vaxtıdır', body: '{name}, {dose}, {meal}. Saat {time}.' },
   courseEnds: { title: 'Müalicə bitir', body: 'Sabah {name} müalicəsinin son günüdür. Həkim uzadıbsa, Dərmanlar bölməsindən müddəti uzadın.' },
+  // Calls (mockApi.js). The status notifications use domain/callStatus.ts → STATE_LABELS / CITIZEN_BODY.
+  callSent: { title: 'Çağırış göndərildi', body: '{service}, {hospital}.' }, // body: mock text, not in the dictionary
+  callCancelled: { title: 'Çağırış ləğv edildi', body: 'Yenidən kömək lazım olsa, SOS göndərin.' },
+  dispatcherMessage: { title: 'Dispetçerdən mesaj' }, // body: the message text itself, as in the mock
+  hospitalisationDenied: { title: 'Yerə çatdı', body: 'Həkim yerində yardım göstərir.' },
+  familyReply: { title: '{name}: {reply}', body: 'SOS bildirişinizə cavab verdi.' }, // title: mock text, not in the dictionary
+  // To emergency contacts, on the SOS and every status change (title "{name}: {status}").
+  familyStatus: { title: '{name}: {status}', sos: 'SOS göndərdi: {symptom}.', unit: 'Ekipaj {unit}.', hospital: 'Xəstəxana: {hospital}.', closed: 'Çağırış bağlandı.' },
 } as const;
 
 // Audit actions (AuditEntry.action), same strings as the mock.

@@ -2,6 +2,7 @@
 import 'dotenv/config';
 import { createDb } from '../src/db/prisma.js';
 import { seedAccounts } from '../src/seed/accounts.js';
+import { seedCalls } from '../src/seed/calls.js';
 import { seedCitizenData } from '../src/seed/citizen.js';
 import { seedReference } from '../src/seed/reference.js';
 
@@ -13,7 +14,8 @@ try {
   await seedAccounts(db);
   await seedReference(db);
   await seedCitizenData(db);
-  console.log('Seed done: demo accounts, demo citizen, registry, audit, hospitals, crews, pharmacies, call types, citizen data.');
+  await seedCalls(db);
+  console.log('Seed done: demo accounts, demo citizen, registry, audit, hospitals, crews, pharmacies, call types, citizen data, demo calls.');
 } finally {
   await db.$disconnect();
 }

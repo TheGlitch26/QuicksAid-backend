@@ -30,7 +30,7 @@ Local database: `npm run db:start` (`prisma dev`, no Docker needed) or `docker c
 | Accounts | `users` (all roles; staff columns nullable), `sessions`, `otp_codes`, `registry_people` (stand-in for the state ID registry) |
 | Citizen | `profiles` (1:1 with user), `medical_records`, `family_connections` (FamilyMember and FamilyLink are two views of one row) |
 | Resources | `hospitals`, `ambulances`, `pharmacies`, `geo/search` (address search; the place list stays in code, see phase 2), `reasons` (call types managed by the manager) |
-| Calls | `calls` (JSONB for address, forOther, refusal, manualClose, medical snapshot, doctor, voice, rating) + `call_events`, `call_messages`, `call_notes`, `family_replies`; Postgres sequence for `protocol` |
+| Calls | `Call` (one row per call; JSON columns for address, forOther, refusal, manualClose, medical snapshot, doctor, voice, rating, and the lists: events, messages, notes, family replies), `Counter` (`protocol` numbers) |
 | Phone desk | `phone_calls` |
 | Medications | `medications`, `intakes` (unique on med + date + time) |
 | System | `notifications`, `audit_log` (append-only) |
@@ -108,11 +108,28 @@ Decisions made in phase 3:
 - Real-time messages for one user carry `userIds` on the bus (`src/realtime/bus.ts`); the WebSocket layer (phase 5) delivers them only to those users.
 - Invite codes: 9 000 possible values in the `TTY-1234` format the frontend checks. Enough for now; a longer format needs a small frontend change.
 
-### Phase 4 — Calls (core)
-- [ ] Port triage (`triage.js`, `triageRules.js` → built from `reasons`), status machine (`callStatus.js`), nearest-free-unit picker, ETA
-- [ ] Citizen: `POST /calls` (triage, unit, medical snapshot, "for someone else" rules), `/calls/mine`, cancel (pending / accepted / on-way only), messages, rating, family replies
-- [ ] Dispatcher: `GET /calls` visibility (own + own desk's pending; manager sees all), accept (409 if taken), `PATCH /calls/:id` (transitions, 409 on invalid; severity confirm / override; refusal; manual close with reason; address change; waiting-crew list; details correction), notes, transfer (manager), `POST /calls/phone`, `/registry/lookup`
-- [ ] Events, citizen notifications and texts exactly as in `mockApi.js`
+### Phase 4 — Calls (core) ✅
+- [x] Schema: `Call`, `Counter` (migration `phase4_calls`)
+- [x] Triage from the `reasons` catalogue, status machine (`src/domain/callStatus.ts`), nearest-free-crew picker and ETA
+- [x] Citizen: `POST /calls` (triage, crew, medical snapshot, "for someone else" rules), `/calls/mine`, cancel (pending / accepted / on-way only), messages, rating, family replies
+- [x] Dispatcher: `GET /calls` visibility (own + own desk's pending; manager sees all), accept (409 if taken), `PATCH /calls/:id` (transitions, 409 on invalid; severity confirm / change with a reason; refusal; manual close with reason; address change; waiting-crew list; details correction; provider, service, hospital, crew), notes, transfer (manager), `POST /calls/phone`, `/registry/lookup`
+- [x] Events, citizen notifications and texts as in `mockApi.js`
+- [x] `Ambulance.activeCall` from open calls; a manager's desk change waits until the dispatcher's last call is closed (applied on close, cancel, transfer and at login)
+- [x] `FamilyLink.call` and family notifications (`{name}: {status}`) on the SOS and every status change
+- [x] Seed: the mock's 17 demo calls (queues, busy crews, hospital phase, closed ones with ratings, two in Nigar's history)
+- [x] Tests: 146 in total; contract check: 121 responses match `openapi.yaml`
+
+Decisions made in phase 4:
+- **One row per call.** The timeline, chat, internal notes and family replies are JSON lists in the call row: they are always read and written with the call and stay small. Every write checks a `version` column, so two dispatchers never overwrite each other; the loser retries on fresh data (two "accept" clicks at once: one 200, one 409). Statistics (phase 7) read the event times from these lists.
+- Protocol numbers come from a `Counter` row (`26` + 7 digits), not a Postgres sequence: the local `prisma dev` database shares one session between schemas, and a sequence name would be resolved in the wrong schema.
+- **An SOS is never refused for a missing detail.** An unknown reason becomes "Digər", a missing hospital the nearest active one of that provider; no location gives "Məkan paylaşılmır" and no ETA. A location outside the service area is accepted for an SOS (a dispatcher's address change outside it is 400, as in the mock).
+- The citizen never gets the staff's internal `notes` (`GET /calls/mine` and every citizen response send `notes: []`). The `calls` bus message carries the full call; phase 5 must filter it per role.
+- Family replies: sent by the linked citizen themselves (stored under the owner's member id, which the owner's app shows), or by the owner for one of their accepted members (the frontend's demo card). Only for the owner's own open SOS, and only one of the three replies. The linked citizen's response leaves out medical data, photo, FIN and chat.
+- Emergency contacts hear only about the owner's own SOS for an urgent service (not "for someone else", not a home doctor or transport), matching the frontend's family strip. A closed call stays on their card for an hour. Their map shows the patient only if the owner shares location with that member (`patient: null` otherwise; the contract marks it required, so the frontend should allow null). Without live GPS the crew is drawn at its base, then with the patient, then at the hospital.
+- The phone sheet geocodes the address with the built-in street list (street and house number in the chosen district), else the district centre; the mock used a random point. `phoneCallId` is accepted and linked in phase 6.
+- A dispatcher cannot see or accept a waiting call of the other desk (404). Another dispatcher's call is 403 for changes, messages and notes.
+- Changing the priority requires `severityReason` (API.md), with the dictionary's text "Prioriteti dəyişmək üçün səbəb yazın."; the mock filled in "—".
+- Transfer: only to an active (not blocked) dispatcher, and only while the call is open. The previous dispatcher's pending desk change can then apply.
 
 ### Phase 5 — Real time
 - [ ] `/ws?token=` with channels `calls`, `notifications`, `family`, `phone`, `staff`, `reasons` (+ `units`)
@@ -127,7 +144,7 @@ Decisions made in phase 3:
 ### Phase 7 — Jobs and dev simulators
 - [ ] Medication reminders at each dose time, "treatment ends" notice the day before `end`
 - [ ] Dev-only (DEV_TOOLS): the demo invite codes TTY-5512 / TTY-7340 approve themselves a few seconds after joining (as the mock does), and Leyla's demo SOS runs through every stage for her family link
-- [ ] Dev-only (DEV_TOOLS): crew simulator (arrived → hosp-request → transporting → closed), incoming phone calls, demo SOS. These replace the frontend's `crewSimMs`, `phoneSimMs`, `simulateMs`
+- [ ] Dev-only (DEV_TOOLS): crew simulator (arrived → hosp-request → transporting → closed), incoming phone calls, demo SOS, the first accepted family member's automatic "Yoldayam" reply. These replace the frontend's `crewSimMs`, `phoneSimMs`, `simulateMs`
 
 ### Phase 8 — Seed and integration
 - [ ] `prisma/seed.ts` ported from `frontend/src/core/data/mock.js`: same demo accounts (`DSP-0103 / demo1234`, `DSP-0117`, `MDR-0001`, `DSP-0124 / Tmp-4821`, blocked `DSP-0098`, `ADM-0001 / admin1234`, citizen) and data
@@ -140,6 +157,7 @@ SIMA login and registration · AI features · voice and file uploads (`POST /upl
 ## Texts the frontend dictionary does not have yet
 The server sends these Azerbaijani texts; until `frontend/src/core/i18n/en.js` and `ru.js` get them, they show in Azerbaijani in every language. Full list with context: `src/lib/texts.ts` (marked `NEW`).
 - Phase 0: `Tapılmadı.` · `Bu əməliyyat üçün icazəniz yoxdur.` · `Çox sayda cəhd edildi. Bir neçə dəqiqədən sonra yenidən yoxlayın.`
+- Phase 4: no new error texts. Two mock notification texts are not in the dictionary: `{service}, {hospital}.` (body of "Çağırış göndərildi") and `{name}: {reply}` (title of a family reply).
 - Phase 3: `Telefon nömrəsi hesabın girişidir və burada dəyişdirilmir.` · `Qan qrupunu siyahıdan seçin.` · `Şəkil JPEG, PNG və ya WebP formatında, 1 MB-dan kiçik olmalıdır.` · `Tibbi qeydləri yalnız xəstəxana əlavə edir.` · `Ailə üzvü tapılmadı.` · `Ən çox 10 ailə üzvü əlavə etmək olar.` · `Bu kodla hələ heç kim müraciət göndərməyib.` · notification `{name} ailə dəvətinizə qoşulmaq istəyir` / `Ailə bölməsində təsdiqləyin.` (to the owner when someone joins their code) · audit action `Tibbi qeyd əlavə edildi`
 - Phase 2: `Ekipaj kodunu düzgün yazın, məsələn: TTY-30.` · `Bu briqada tipində belə xidmət yoxdur.` · `Briqadanın tipini və tərkibini yazın.` · audit action `Çağırış növü dəyişdi` (the mock logs it; the dictionary has no entry)
 - Phase 1: `Telefon nömrəsi və ya şifrə yanlışdır.` · `Kodun vaxtı bitib. Yeni kod istəyin.` · `Bu FİN ilə şəxs reyestrdə tapılmadı.` · `Telefon nömrəsi təsdiqlənməyib. Kodu yenidən istəyin.` · `Bu nömrə ilə hesab artıq var. Daxil olun və ya şifrəni bərpa edin.` · `Bu şəxsiyyət vəsiqəsi ilə hesab artıq var. Daxil olun və ya şifrəni bərpa edin.` · `Şifrə ən azı 8 simvoldan ibarət olmalıdır.` · `SİMA ilə giriş hələ qoşulmayıb. Telefon nömrəsi və şifrə ilə daxil olun.` · `Müdir tapılmadı.`

@@ -4,6 +4,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { adminRoutes } from './modules/admin/routes.js';
 import { authRoutes } from './modules/auth/routes.js';
+import { callRoutes } from './modules/calls/routes.js';
 import { familyRoutes } from './modules/family/routes.js';
 import { medicationRoutes } from './modules/medications/routes.js';
 import { notificationRoutes } from './modules/notifications/routes.js';
@@ -20,4 +21,5 @@ export const apiRoutes: FastifyPluginAsync = async (app) => {
   await app.register(familyRoutes);
   await app.register(medicationRoutes);
   await app.register(notificationRoutes);
+  await app.register(callRoutes);
 };

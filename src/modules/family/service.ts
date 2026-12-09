@@ -6,6 +6,7 @@
 // The link waits as "requested" until the owner accepts it (POST /family/:id/accept). Codes are only 4 digits,
 // so joining never gives access by itself, and attempts are rate-limited.
 import type { AppContext } from '../../context.js';
+import { currentFamilyCall, type FamilyCall } from '../../domain/familyCall.js';
 import type { FamilyMember } from '../../generated/prisma/client.js';
 import { badRequest, conflict, notFound, tooMany } from '../../lib/errors.js';
 import { newId } from '../../lib/ids.js';
@@ -31,8 +32,8 @@ export function toFamilyMember(row: FamilyMember) {
   };
 }
 
-/** CONTRACT.md → FamilyLink. `call` (the owner's active SOS) comes with phase 4. */
-export function toFamilyLink(row: FamilyMember & { owner: { name: string } }) {
+/** CONTRACT.md → FamilyLink. `call`: the owner's current SOS, only once the link is accepted (domain/familyCall.ts). */
+export function toFamilyLink(row: FamilyMember & { owner: { name: string } }, call: FamilyCall | null = null) {
   return {
     id: row.linkId!,
     code: row.inviteCode,
@@ -40,7 +41,7 @@ export function toFamilyLink(row: FamilyMember & { owner: { name: string } }) {
     relation: LINK_RELATION,
     status: row.status === 'accepted' ? ('accepted' as const) : ('requested' as const),
     at: (row.linkedAt ?? row.createdAt).toISOString(),
-    call: null,
+    call: row.status === 'accepted' ? call : null,
   };
 }
 
@@ -62,7 +63,8 @@ export function createFamilyService({ db, events, env, limits }: AppContext) {
   async function publishLink(memberId: string) {
     const row = await db.familyMember.findUnique({ where: { id: memberId }, include: { owner: { select: { name: true } } } });
     if (!row?.linkedUserId || !row.linkId) return;
-    events.publish({ channel: 'family', type: 'link.updated', link: toFamilyLink(row), userIds: [row.linkedUserId] });
+    const call = row.status === 'accepted' ? await currentFamilyCall(db, row.ownerId, row.shareLocation) : null;
+    events.publish({ channel: 'family', type: 'link.updated', link: toFamilyLink(row, call), userIds: [row.linkedUserId] });
   }
 
   async function list(ownerId: string) {
@@ -133,7 +135,9 @@ export function createFamilyService({ db, events, env, limits }: AppContext) {
       include: { owner: { select: { name: true } } },
       orderBy: { linkedAt: 'asc' },
     });
-    return rows.map(toFamilyLink);
+    return Promise.all(
+      rows.map(async (row) => toFamilyLink(row, row.status === 'accepted' ? await currentFamilyCall(db, row.ownerId, row.shareLocation) : null)),
+    );
   }
 
   async function join(userId: string, rawCode: string) {

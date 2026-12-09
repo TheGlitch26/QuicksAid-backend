@@ -84,6 +84,8 @@ model User {
   familyLinks   FamilyMember[]  @relation("FamilyLinked")
   medications   Medication[]
   notifications Notification[]
+  calls         Call[]          @relation("CallOwner")
+  handledCalls  Call[]          @relation("CallDispatcher")
 
   @@index([role])
   @@index([managerId])
@@ -394,4 +396,90 @@ model Notification {
   read   Boolean          @default(false)
 
   @@index([userId, at])
+}
+
+// ─── Phase 4: calls ───────────────────────────────────────────────────────
+
+enum CallSource {
+  app // the citizen app's SOS
+  phone // a 103 call sheet filled in by a phone dispatcher
+}
+
+/// One emergency call (CONTRACT.md → SosCall). Column names equal the JSON fields. The timeline, chat, internal
+/// notes and family replies are small lists that are always read and written with the call, so they are JSON.
+/// Every write goes through calls/store.ts: it checks `version`, so two dispatchers never overwrite each other.
+model Call {
+  id                String      @id // "sos-…" (app) or "ph-…" (phone)
+  protocol          String      @unique // "26" + 7 digits, from Counter "protocol"
+  source            CallSource
+  status            String // pending | accepted | on-way | arrived | hosp-request | hosp-selected | transporting | closed
+  outcome           String? // done | hospitalized | refused | doctor-refused (closed only)
+  cancelled         Boolean     @default(false)
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  version           Int         @default(0)
+  // People
+  userId            String? // the citizen who sent it (also "for someone else"); null for phone calls
+  user              User?       @relation("CallOwner", fields: [userId], references: [id], onDelete: SetNull)
+  dispatcherId      String?
+  dispatcher        User?       @relation("CallDispatcher", fields: [dispatcherId], references: [id], onDelete: SetNull)
+  dispatcherName    String?
+  name              String // patient
+  age               Int?
+  gender            Gender?
+  birthDate         String? // "dd.MM.yyyy"
+  fin               String?
+  photo             String? // the citizen's ID photo (own SOS only)
+  phone             String
+  callerName        String?
+  callerPhone       String?
+  callerExtra       String?
+  forOther          Json? // { relation }
+  // Triage
+  symptomId         String
+  symptom           String
+  severity          Int
+  suggestedSeverity Int
+  severityConfirmed Boolean     @default(false)
+  redFlag           Boolean     @default(false)
+  triageFlags       String[]
+  reason            String
+  summary           String
+  condition         String
+  // Place and crew
+  location          String
+  lat               Float?
+  lng               Float?
+  address           Json?
+  provider          Provider
+  service           ServiceType
+  doctor            Json? // { patientType, specialty }
+  hospitalId        String?
+  ambulanceId       String?
+  eta               Int?
+  waitingCrew       Json?
+  refusal           Json?
+  manualClose       Json?
+  duplicate         Boolean     @default(false)
+  note              String      @default("")
+  voice             Json?
+  medical           Json?
+  // Lists
+  events            Json        @default("[]")
+  messages          Json        @default("[]")
+  notes             Json        @default("[]")
+  familyReplies     Json        @default("[]")
+  rating            Json?
+
+  @@index([createdAt])
+  @@index([status])
+  @@index([userId, createdAt])
+  @@index([dispatcherId, status])
+  @@index([ambulanceId, status])
+}
+
+/// Named counters. "protocol": the last protocol number given to a call.
+model Counter {
+  name  String @id
+  value Int
 }

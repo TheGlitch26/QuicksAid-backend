@@ -206,3 +206,15 @@ export function addressLabel({ districtId, street = '', building = '', block = '
     .filter(Boolean)
     .join(', ');
 }
+
+/**
+ * A point for a call-sheet address (POST /calls/phone). The mock put the call at the district centre with a random
+ * shift; here the street is looked up first (with the house number), then the district centre is used.
+ */
+export function locateAddress({ districtId, street = '', building = '' }: { districtId: string; street?: string; building?: string }) {
+  const query = [street.trim(), building.trim()].filter(Boolean).join(' ');
+  const hit = searchPlaces(query, 20).find((place) => place.kind !== 'district' && place.districtId === districtId);
+  if (hit) return { lat: hit.lat, lng: hit.lng };
+  const [lat, lng] = DISTRICT_CENTERS[districtId] ?? DISTRICT_CENTERS.nasimi!;
+  return { lat, lng };
+}

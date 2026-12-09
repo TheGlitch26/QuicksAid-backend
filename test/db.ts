@@ -5,6 +5,7 @@ import { buildApp } from '../src/app.js';
 import { loadEnv } from '../src/config/env.js';
 import { createDb, type Db } from '../src/db/prisma.js';
 import { seedAccounts } from '../src/seed/accounts.js';
+import { seedCalls } from '../src/seed/calls.js';
 import { seedCitizenData } from '../src/seed/citizen.js';
 import { seedReference } from '../src/seed/reference.js';
 import type { SmsSender } from '../src/services/sms.js';
@@ -52,6 +53,7 @@ export function useTestDb(): TestContext {
     await seedAccounts(db);
     await seedReference(db);
     await seedCitizenData(db);
+    await seedCalls(db);
     sms.length = 0;
     // A fresh app per test also resets the in-memory rate limiters.
     ctx.app = await buildApp({ env, db, sms: sender });

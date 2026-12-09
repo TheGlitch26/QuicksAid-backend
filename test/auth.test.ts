@@ -57,10 +57,19 @@ describe('POST /auth/login — dispatcher and manager (desk rules, API.md)', () 
   });
 
   it('a pending desk change is applied at login when there is no open work', async () => {
-    await t.db.user.update({ where: { id: 'd-1' }, data: { pendingDesk: 'phone' } });
-    const res = await t.api('POST', '/auth/login', { ...DEMO.appDispatcher, desk: 'phone' });
+    // d-7 (Tural Nəbiyev) has no calls.
+    await t.db.user.update({ where: { id: 'd-7' }, data: { pendingDesk: 'phone' } });
+    const res = await t.api('POST', '/auth/login', { identifier: 'DSP-0132', password: 'demo1234', role: 'dispatcher', desk: 'phone' });
     expect(res.statusCode).toBe(200);
     expect(res.json().user).toMatchObject({ desk: 'phone', pendingDesk: null });
+  });
+
+  it('a pending desk change waits while the dispatcher has open calls', async () => {
+    // d-1 owns open demo calls (sos-415, sos-416, sos-417).
+    await t.db.user.update({ where: { id: 'd-1' }, data: { pendingDesk: 'phone' } });
+    const res = await t.api('POST', '/auth/login', DEMO.appDispatcher);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().user).toMatchObject({ desk: 'app', pendingDesk: 'phone' });
   });
 
   it('manager on the manager desk', async () => {

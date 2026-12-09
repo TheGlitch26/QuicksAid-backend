@@ -39,6 +39,8 @@ Same as the frontend's demo buttons. With `DEV_OTP_CODE=123456` in `.env`, every
 
 Family demo: sign in as the citizen, Profile → Ailə → «Kodla qoşul» with `TTY-5512`, then sign in as Leyla and accept it under her family members.
 
+Calls demo: the seed has the mock's 17 calls. The app desk (`DSP-0103`) sees its own calls and the waiting `sos-418`; the phone desk (`DSP-0117`) sees `ph-0410`, `ph-0415`, `ph-0398`; the manager sees all. A citizen's SOS lands in the app desk's queue. With the link above accepted, Leyla's SOS shows on the citizen's family card. The phone desk's FIN lookup knows `3KD72PA` (Tamara Orlova) and `6HN21VX` (Akif Məlikov). Crews do not move on their own yet (the crew simulator is phase 7): the dispatcher records each step.
+
 Citizen sign-up with an ID card: FIN `7RT3M9A` + serial `AZE87654321`, or `4PL9Q2Z` + `AZE11223344` (stand-in registry).
 
 ## Tests
@@ -70,7 +72,7 @@ src/
   auth/                tokens (JWT), sessions (DB), SMS codes, passwords, guard(roles)
   plugins/errors.ts    every error → { message, code }
   lib/                 errors, texts (every user-facing string), validation, phone, ID card, ids, rate limit
-  domain/              contract mappers (User, Staff) and shared rules
+  domain/              contract mappers and shared rules: triage, call statuses, geo, busy crews, family call view
   db/prisma.ts         Prisma client (pg adapter, ?schema= support), ping
   services/sms.ts      SMS sender (console for now)
   seed/                demo data, used by prisma/seed.ts and the tests
