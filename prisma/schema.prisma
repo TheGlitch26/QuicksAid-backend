@@ -21,6 +21,7 @@ enum Role {
   dispatcher
   manager
   admin
+  crew // the tablet in one vehicle: one account per vehicle, whoever is on shift
 }
 
 enum Desk {
@@ -53,7 +54,7 @@ enum VerifyMethod {
 
 /// Every account: citizens and staff. Staff-only columns are null for citizens.
 model User {
-  id                 String        @id // "u-…" citizen, "d-…" dispatcher, "mgr-…" manager, "adm-…" admin
+  id                 String        @id // "u-…" citizen, "d-…" dispatcher, "mgr-…" manager, "adm-…" admin, "crew-TTY-07" tablet
   role               Role
   name               String
   phone              String // display form: "+994 50 555 12 34"
@@ -67,13 +68,17 @@ model User {
   updatedAt          DateTime      @updatedAt
 
   // Staff only
-  login       String?   @unique // service ID, stored upper-case: DSP-0103, MDR-0001, ADM-0001
+  login       String?   @unique // service ID, stored upper-case: DSP-0103, MDR-0001, ADM-0001; a tablet's is its unit code
   desk        Desk?
   pendingDesk Desk? // set by the manager, applied when the dispatcher has no open work
   presence    Presence?
   managerId   String?
   manager     User?     @relation("Team", fields: [managerId], references: [id], onDelete: SetNull)
   team        User[]    @relation("Team")
+
+  // Crew tablet only: the vehicle it belongs to
+  unitId String?    @unique
+  unit   Ambulance? @relation(fields: [unitId], references: [id], onDelete: Cascade)
 
   profile  Profile?
   sessions Session[]
@@ -250,6 +255,7 @@ model Ambulance {
   lng       Float
   createdAt DateTime        @default(now())
   updatedAt DateTime        @updatedAt
+  tablet    User? // the crew tablet's account, once the admin gave it a password
 }
 
 model Pharmacy {

@@ -10,6 +10,9 @@ import {
   ALLOWED,
   CANCELLABLE,
   CITIZEN_BODY,
+  CREW_BUSY,
+  CREW_DONE_MS,
+  crewStepAllowed,
   ETA_STATUSES,
   EVENT_TEXT,
   FAMILY_REPLIES,
@@ -59,6 +62,8 @@ export interface Actor {
   role: Role;
   name: string;
   desk: 'app' | 'phone' | null;
+  /** Crew tablet only: its vehicle. */
+  unitId?: string | null;
 }
 
 export interface CitizenCallInput {
@@ -190,6 +195,23 @@ export function createCallService({ db, events }: AppContext) {
         : {};
     const rows = await db.call.findMany({ where, orderBy: { createdAt: 'desc' }, take: 500 });
     return rows.map(toCall);
+  }
+
+  /**
+   * Crew tablet (API.md → "Ekipaj planşeti"): its vehicle's calls from "on-way" to "transporting", and the ones it
+   * was sent to that closed in the last 24 hours. A call still waiting for a dispatcher is not the crew's yet.
+   */
+  async function listForCrew(unitId: string) {
+    const since = Date.now() - CREW_DONE_MS;
+    const rows = await db.call.findMany({
+      where: { ambulanceId: unitId, OR: [{ status: { in: [...CREW_BUSY] } }, { status: 'closed', updatedAt: { gte: new Date(since) } }] },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+    const closedAt = (call: CallData) => call.events.findLast((item) => item.type === 'closed' || item.type === 'cancelled')?.at;
+    return rows
+      .map(toCall)
+      .filter((call) => call.status !== 'closed' || (call.events.some((item) => item.type === 'on-way') && Date.parse(closedAt(call) ?? call.createdAt) >= since));
   }
 
   async function listMine(userId: string) {
@@ -660,6 +682,20 @@ export function createCallService({ db, events }: AppContext) {
     });
   }
 
+  /**
+   * PATCH /calls/:id from a crew tablet: only its own vehicle's call and only the tablet's buttons (CREW_STEPS).
+   * The unit code is the actor in the timeline; the citizen and family hear about it as with any step.
+   */
+  async function crewStep(actor: Actor, id: string, patch: { status?: string | undefined; outcome?: string | undefined }, otherFields = false) {
+    return change(id, actor.name, (draft) => {
+      const call = draft.call;
+      if (!actor.unitId || call.ambulanceId !== actor.unitId) throw forbidden(T.notYourUnit, 'not_your_unit');
+      if (otherFields || !patch.status || !crewStepAllowed(call.status, patch)) throw conflict(T.stepNotAllowed, 'step_not_allowed');
+      draft.moveTo(patch.status, { outcome: patch.outcome ?? 'done' });
+      if (patch.status === 'closed') call.waitingCrew = null;
+    });
+  }
+
   /** POST /calls/:id/cancel — the citizen cancels their own call before the crew arrives. */
   async function cancel(userId: string, id: string) {
     const user = await db.user.findUnique({ where: { id: userId }, select: { name: true } });
@@ -746,7 +782,7 @@ export function createCallService({ db, events }: AppContext) {
     };
   }
 
-  return { listForStaff, listMine, createForCitizen, createFromPhone, accept, transfer, update, cancel, message, addNote, familyReply, lookup };
+  return { listForStaff, listForCrew, listMine, createForCitizen, createFromPhone, accept, transfer, update, crewStep, cancel, message, addNote, familyReply, lookup };
 }
 
 /** The optional parts of an address, trimmed; only the ones that were sent. */

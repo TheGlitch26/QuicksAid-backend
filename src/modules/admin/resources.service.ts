@@ -1,7 +1,8 @@
-// Admin → hospitals and crews (API.md → "Admin"). Every change goes to the audit log; crew changes are
-// also published on the `units` channel so dispatcher maps update.
+// Admin → hospitals, crews and crew tablets (API.md → "Admin"). Every change goes to the audit log; crew changes
+// are also published on the `units` channel so dispatcher maps update.
 import type { AppContext } from '../../context.js';
 import type { Prisma } from '../../generated/prisma/client.js';
+import { hashSecret, temporaryPassword } from '../../auth/password.js';
 import { DEFAULT_ORIGIN, toLatLng } from '../../domain/geo.js';
 import { EMERGENCY_LABELS, findService } from '../../domain/reference.js';
 import { toAmbulance, toHospital } from '../../domain/resources.js';
@@ -13,7 +14,7 @@ import type { Actor } from './staff.service.js';
 
 const UNIT_CODE = /^[A-Z0-9]{1,6}-?[A-Z0-9]{1,6}$/;
 
-export function createResourceAdminService({ db, events }: AppContext) {
+export function createResourceAdminService({ db, events, sessions }: AppContext) {
   async function updateHospital(actor: Actor, id: string, patch: { emergency?: 'open' | 'limited' | 'closed' | undefined; active?: boolean | undefined; freeBeds?: number | null | undefined }) {
     const hospital = await db.hospital.findUnique({ where: { id } });
     if (!hospital) throw notFound(T.hospitalNotFound, 'hospital_not_found');
@@ -60,6 +61,8 @@ export function createResourceAdminService({ db, events }: AppContext) {
     const crew = input.crew.trim();
     if (!type || !crew) throw badRequest(T.unitDetailsRequired, 'details_required');
     if (await db.ambulance.findUnique({ where: { id: code }, select: { id: true } })) throw conflict(T.ambulanceExists, 'ambulance_exists');
+    // The code becomes the tablet's login, which shares one namespace with the staff service IDs.
+    if (await db.user.findUnique({ where: { login: code }, select: { id: true } })) throw conflict(T.unitCodeIsLogin, 'code_is_login');
 
     // A new crew starts somewhere inside the service area (as in the mock) until its GPS reports in.
     const start = toLatLng({ x: 20 + Math.round(Math.random() * 60), y: 20 + Math.round(Math.random() * 60) });
@@ -85,5 +88,31 @@ export function createResourceAdminService({ db, events }: AppContext) {
     return toAmbulance(row);
   }
 
-  return { updateHospital, addAmbulance, updateAmbulance };
+  /**
+   * POST /admin/ambulances/:id/tablet-password — not in the contract yet (PLAN.md → phase 6). Creates the vehicle's
+   * tablet account on first use, or gives it a new password; the password is shown once and the tablet is signed out.
+   */
+  async function tabletPassword(actor: Actor, id: string) {
+    const unit = await db.ambulance.findUnique({ where: { id } });
+    if (!unit) throw notFound(T.ambulanceNotFound, 'ambulance_not_found');
+    const holder = await db.user.findUnique({ where: { login: id }, select: { unitId: true } });
+    if (holder && holder.unitId !== id) throw conflict(T.unitCodeIsLogin, 'code_is_login');
+
+    const tempPassword = temporaryPassword();
+    const passwordHash = await hashSecret(tempPassword);
+    const account = await db.$transaction(async (tx) => {
+      const row = await tx.user.upsert({
+        where: { unitId: id },
+        create: { id: `crew-${id}`, role: 'crew', login: id, name: id, phone: unit.phone ?? '', unitId: id, passwordHash },
+        update: { passwordHash, status: 'active' },
+      });
+      await recordAudit(tx, { actor, action: AUDIT.tabletPassword, target: id });
+      return row;
+    });
+    await sessions.revokeAll(account.id);
+    const busy = await activeCallsByUnit(db);
+    return { ambulance: toAmbulance(unit, busy.get(id) ?? null), tempPassword };
+  }
+
+  return { updateHospital, addAmbulance, updateAmbulance, tabletPassword };
 }

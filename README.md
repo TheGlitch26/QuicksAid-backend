@@ -36,10 +36,11 @@ Same as the frontend's demo buttons. With `DEV_OTP_CODE=123456` in `.env`, every
 | Invited (must change password) | `DSP-0124` | `Tmp-4821` |
 | Blocked | `DSP-0098` | `demo1234` |
 | Admin (+ SMS code) | `ADM-0001` | `admin1234` |
+| Crew tablet (`/ekipaj`), any vehicle on the line | `TTY-07`, `TTY-03`, … | `demo1234` |
 
 Family demo: sign in as the citizen, Profile → Ailə → «Kodla qoşul» with `TTY-5512`, then sign in as Leyla and accept it under her family members.
 
-Calls demo: the seed has the mock's 17 calls. The app desk (`DSP-0103`) sees its own calls and the waiting `sos-418`; the phone desk (`DSP-0117`) sees `ph-0410`, `ph-0415`, `ph-0398`; the manager sees all. A citizen's SOS lands in the app desk's queue. With the link above accepted, Leyla's SOS shows on the citizen's family card. The phone desk's FIN lookup knows `3KD72PA` (Tamara Orlova) and `6HN21VX` (Akif Məlikov). The level is only Qırmızı or Sadə: the triage suggests it (a red call type or a danger word in the note) and the dispatcher confirms or changes it with a reason. A government SOS has no hospital until the dispatcher picks one at `hosp-selected`. Crews do not move on their own yet (the crew tablet is phase 6, the simulator phase 9): the dispatcher records each step.
+Calls demo: the seed has the mock's 17 calls. The app desk (`DSP-0103`) sees its own calls and the waiting `sos-418`; the phone desk (`DSP-0117`) sees `ph-0410`, `ph-0415`, `ph-0398`; the manager sees all. A citizen's SOS lands in the app desk's queue. With the link above accepted, Leyla's SOS shows on the citizen's family card. The phone desk's FIN lookup knows `3KD72PA` (Tamara Orlova) and `6HN21VX` (Akif Məlikov). The level is only Qırmızı or Sadə: the triage suggests it (a red call type or a danger word in the note) and the dispatcher confirms or changes it with a reason. A government SOS has no hospital until the dispatcher picks one at `hosp-selected`. A crew records its own steps on the tablet (`/ekipaj`, e.g. `TTY-03`, whose call `sos-416` is on the way): arrived, hospitalisation request, transporting, handed over or helped on the spot; the dispatcher answers the hospitalisation request. Vehicles without a signed-in tablet do not move on their own yet (the simulator is phase 9): the dispatcher records their steps. `TTY-05` is in service and cannot sign in.
 
 Citizen sign-up with an ID card: FIN `7RT3M9A` + serial `AZE87654321`, or `4PL9Q2Z` + `AZE11223344` (stand-in registry).
 

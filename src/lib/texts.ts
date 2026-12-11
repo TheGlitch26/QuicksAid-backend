@@ -19,6 +19,8 @@ export const T = {
   wrongStaffCredentials: 'Xidməti ID və ya şifrə yanlışdır.',
   wrongCitizenCredentials: 'Telefon nömrəsi və ya şifrə yanlışdır.', // NEW
   accountBlocked: 'Hesabınız bloklanıb. Admininizə müraciət edin.',
+  wrongCrewCredentials: 'Ekipaj kodu və ya şifrə yanlışdır.',
+  crewOutOfService: 'Bu ekipaj hazırda xətdə deyil (təmirdə). Dispetçerə müraciət edin.',
   deskRequired: 'Masanı seçin: Tətbiq, Zəng və ya Müdir.',
   deskManagerAccount: 'Bu hesab müdir hesabıdır. «Müdir» seçib daxil olun.',
   deskNotManager: 'Bu hesab müdir hesabı deyil. Öz masanızı seçin.',
@@ -52,6 +54,7 @@ export const T = {
   hospitalNotFound: 'Xəstəxana tapılmadı.',
   ambulanceNotFound: 'Ekipaj tapılmadı.',
   ambulanceExists: 'Bu kodla ekipaj artıq var.',
+  unitCodeIsLogin: 'Bu kod işçi hesabının xidməti ID-sidir. Başqa kod seçin.', // NEW
   invalidAmbulanceCode: 'Ekipaj kodunu düzgün yazın, məsələn: TTY-30.', // NEW
   invalidService: 'Bu briqada tipində belə xidmət yoxdur.', // NEW
   unitDetailsRequired: 'Briqadanın tipini və tərkibini yazın.', // NEW
@@ -117,6 +120,7 @@ export const T = {
   emptyNote: 'Qeyd boşdur.',
   noPermission: 'İcazə yoxdur.',
   replyFailed: 'Cavab göndərilmədi.',
+  notYourUnit: 'Bu çağırış sizin ekipaja aid deyil.',
 } as const;
 
 /** Words the server writes into calls (mockApi.js), all in the dictionary. */
@@ -164,6 +168,7 @@ export const AUDIT = {
   unitToService: 'Ekipaj texniki baxışa göndərildi',
   unitBackInService: 'Ekipaj xəttə qaytarıldı',
   unitAdded: 'Yeni ekipaj əlavə edildi',
+  tabletPassword: 'Planşet şifrəsi verildi', // NEW (audit only)
   reasonAdded: 'Yeni çağırış növü',
   reasonChanged: 'Çağırış növü dəyişdi', // NEW (audit only)
   recordAdded: 'Tibbi qeyd əlavə edildi', // NEW (audit only)

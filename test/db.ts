@@ -4,7 +4,7 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { buildApp } from '../src/app.js';
 import { loadEnv } from '../src/config/env.js';
 import { createDb, type Db } from '../src/db/prisma.js';
-import { seedAccounts } from '../src/seed/accounts.js';
+import { seedAccounts, seedTablets } from '../src/seed/accounts.js';
 import { seedCalls } from '../src/seed/calls.js';
 import { seedCitizenData } from '../src/seed/citizen.js';
 import { seedReference } from '../src/seed/reference.js';
@@ -52,6 +52,7 @@ export function useTestDb(): TestContext {
     await truncateAll(db);
     await seedAccounts(db);
     await seedReference(db);
+    await seedTablets(db);
     await seedCitizenData(db);
     await seedCalls(db);
     sms.length = 0;
@@ -108,4 +109,5 @@ export const DEMO = {
   invited: { identifier: 'DSP-0124', password: 'Tmp-4821', role: 'dispatcher', desk: 'phone' },
   blocked: { identifier: 'DSP-0098', password: 'demo1234', role: 'dispatcher', desk: 'app' },
   admin: { identifier: 'ADM-0001', password: 'admin1234', role: 'admin' },
+  crew: { identifier: 'TTY-07', password: 'demo1234', role: 'crew' },
 } as const;

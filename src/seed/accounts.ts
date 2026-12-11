@@ -184,3 +184,17 @@ export async function seedAccounts(db: Db) {
     await db.auditEntry.createMany({ data: SEED_AUDIT.map((entry) => ({ ...entry, actorId: 'adm-1', actorName: 'Rəşad Məmmədov' })) });
   }
 }
+
+/** Demo tablet password of every crew (the frontend's CREW_DEMO_PASSWORD). The admin replaces it per vehicle. */
+export const CREW_DEMO_PASSWORD = 'demo1234';
+
+/** A tablet account for every vehicle that has none (runs after seedReference: the vehicles must exist). */
+export async function seedTablets(db: Db) {
+  const units = await db.ambulance.findMany({ where: { tablet: null } });
+  for (const unit of units) {
+    if (await db.user.findUnique({ where: { login: unit.id }, select: { id: true } })) continue; // code used as a staff ID
+    await db.user.create({
+      data: { id: `crew-${unit.id}`, role: 'crew', login: unit.id, name: unit.id, phone: unit.phone ?? '', unitId: unit.id, passwordHash: await hash(CREW_DEMO_PASSWORD) },
+    });
+  }
+}

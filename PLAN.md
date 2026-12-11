@@ -160,13 +160,23 @@ Decisions made in phase 5:
 - A private SOS keeps the requested hospital only if it is an active clinic of that provider; otherwise the nearest active one. The "call sent" notification body is "{service}." without a hospital, "{service}, {hospital}." with one.
 - Sign-up still always verifies the identity, so an unverified account cannot be made through the API yet; the columns (`birthDate`, `verifiedVia`, `verifiedAt`) are nullable so that it can, and `PATCH /profile` already follows the contract for it. `age` is computed from `birthDate` everywhere (null when there is none).
 
-### Phase 6 — Crew tablet (`role: crew`)
-- [ ] Role `crew`: one account per vehicle (a `User` with `login` = unit code and a link to the `Ambulance`), so sessions, password hashing and blocking are reused
-- [ ] `POST /auth/login { identifier: "TTY-07", password, role: "crew" }` → `{ token, user: { id, role: "crew", unitId, name, provider, service } }`; no SMS code; 401 "Ekipaj kodu və ya şifrə yanlışdır."; vehicle in service → 403 "Bu ekipaj hazırda xətdə deyil (təmirdə). Dispetçerə müraciət edin."
-- [ ] `GET /calls` for crew: only its own unit's calls in `on-way … transporting`, plus the ones it closed in the last 24 hours
-- [ ] `PATCH /calls/:id` for crew: only `{ status, outcome? }` and only the tablet steps (on-way → arrived; arrived → closed done / hosp-request; hosp-selected → transporting; transporting → closed hospitalized); another unit's call → 403 "Bu çağırış sizin ekipaja aid deyil."; anything else → 409; `actor` = unit code; same citizen and family notifications
-- [ ] Admin: tablet passwords (create / reset, shown once, audited). **Not in the contract yet** (the frontend has no screen): propose `POST /admin/ambulances/:id/tablet-password → { ambulance, tempPassword }` to the frontend
-- [ ] Seed: a tablet account for every crew, password `demo1234` (as the frontend's demo); tests
+### Phase 6 — Crew tablet (`role: crew`) ✅
+- [x] Role `crew`: one account per vehicle (a `User` with `login` = unit code and `unitId` → `Ambulance`, migration `phase6_crew`), so sessions, password hashing and blocking are reused
+- [x] `POST /auth/login { identifier: "TTY-07", password, role: "crew" }` → `{ token, user: { id, role: "crew", unitId, name, phone, provider, service } }`; no SMS code; 401 "Ekipaj kodu və ya şifrə yanlışdır."; vehicle in service → 403 "Bu ekipaj hazırda xətdə deyil (təmirdə). Dispetçerə müraciət edin."
+- [x] `GET /calls` for crew: only its own unit's calls in `on-way … transporting`, plus the ones it was sent to that closed in the last 24 hours
+- [x] `PATCH /calls/:id` for crew: only `{ status, outcome? }` and only the tablet steps; another unit's call → 403 "Bu çağırış sizin ekipaja aid deyil."; anything else → 409; `actor` = unit code; same citizen and family notifications
+- [x] Admin: `POST /admin/ambulances/:id/tablet-password → { ambulance, tempPassword }` (creates the tablet account on first use, signs the tablet out, audited "Planşet şifrəsi verildi"). **Not in the contract yet**: to propose to the frontend
+- [x] Seed: a tablet account for every vehicle, password `demo1234` (as the frontend's demo)
+- [x] Tests: 162 in total (10 for the tablet); contract check: 135 responses match `openapi.yaml`
+
+Decisions made in phase 6:
+- The login response's `user` also has `phone` (the vehicle's; the contract's User requires it) and `provider` / `service` (API.md and the mock send them, `openapi.yaml`'s User does not list them yet: the contract check warns about them).
+- A tablet's 24-hour list uses the closing time from the timeline, and only calls that had an `on-way` step (so a call cancelled before the crew left is not shown), as in the mock's `canSee`.
+- Order of checks on `PATCH`: unknown call 404, another vehicle's call 403, then any field other than `status` / `outcome` or a step that is not a tablet button 409. A refusal stays with the dispatcher, as API.md says.
+- The tablet cannot change its own password (403): one account is shared by everyone on the vehicle, so only the admin sets it. A vehicle sent to service keeps its signed-in tablet (the mock only checks at sign-in); the admin can end it with a new password.
+- Unit codes and staff service IDs share the `login` namespace: a new vehicle may not take a staff ID as its code (409 `code_is_login`, new text "Bu kod işçi hesabının xidməti ID-sidir. Başqa kod seçin.").
+- Tokens accept every role of the contract (the token check had its own list of four roles).
+- Tablet messages to the citizen and live GPS (`POST /crew/location`) are "future" in API.md: not built.
 
 ### Phase 7 — Real time (WebSocket)
 - [ ] `/ws?token=` with channels `calls`, `notifications`, `family`, `phone`, `staff`, `reasons`, `units`; reconnect-friendly (the frontend retries every 3 s)
@@ -192,6 +202,8 @@ SIMA login and registration · AI features · voice and file uploads (`POST /upl
 ## Texts the frontend dictionary does not have yet
 The server sends these Azerbaijani texts; until `frontend/src/core/i18n/en.js` and `ru.js` get them, they show in Azerbaijani in every language. Full list with context: `src/lib/texts.ts` (marked `NEW`).
 - Phase 0: `Tapılmadı.` · `Bu əməliyyat üçün icazəniz yoxdur.` · `Çox sayda cəhd edildi. Bir neçə dəqiqədən sonra yenidən yoxlayın.`
+- Phase 6: `Bu kod işçi hesabının xidməti ID-sidir. Başqa kod seçin.` · audit action `Planşet şifrəsi verildi` (the tablet password screen is not in the frontend yet)
+- Phase 5: none. The "call sent" body without a hospital, `{service}.`, is a mock text too.
 - Phase 4: no new error texts. Two mock notification texts are not in the dictionary: `{service}, {hospital}.` (body of "Çağırış göndərildi") and `{name}: {reply}` (title of a family reply).
 - Phase 3: `Telefon nömrəsi hesabın girişidir və burada dəyişdirilmir.` · `Qan qrupunu siyahıdan seçin.` · `Şəkil JPEG, PNG və ya WebP formatında, 1 MB-dan kiçik olmalıdır.` · `Tibbi qeydləri yalnız xəstəxana əlavə edir.` · `Ailə üzvü tapılmadı.` · `Ən çox 10 ailə üzvü əlavə etmək olar.` · `Bu kodla hələ heç kim müraciət göndərməyib.` · notification `{name} ailə dəvətinizə qoşulmaq istəyir` / `Ailə bölməsində təsdiqləyin.` (to the owner when someone joins their code) · audit action `Tibbi qeyd əlavə edildi`
 - Phase 2: `Ekipaj kodunu düzgün yazın, məsələn: TTY-30.` · `Bu briqada tipində belə xidmət yoxdur.` · `Briqadanın tipini və tərkibini yazın.` · audit action `Çağırış növü dəyişdi` (the mock logs it; the dictionary has no entry)

@@ -83,5 +83,11 @@ export const adminRoutes: FastifyPluginAsync = async (app) => {
     return resources.updateAmbulance(await actor(request), id, parse(AmbulanceUpdateRequest, request.body).status);
   });
 
+  // Not in the contract yet: the frontend has no screen for it (PLAN.md → phase 6).
+  app.post('/admin/ambulances/:id/tablet-password', async (request) => {
+    const { id } = parse(IdParam, request.params);
+    return resources.tabletPassword(await actor(request), id);
+  });
+
   app.get('/admin/audit', async () => listAudit(app.ctx.db));
 };

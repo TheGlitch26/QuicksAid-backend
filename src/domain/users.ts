@@ -1,10 +1,14 @@
 // Database rows → the JSON shapes in CONTRACT.md (User, Staff). Password hashes never leave this file's inputs.
-import type { User as UserRow } from '../generated/prisma/client.js';
+import type { Ambulance, User as UserRow } from '../generated/prisma/client.js';
 
 /** CONTRACT.md → User (login response). Citizens carry only id, role, name, phone (same as the mock). */
-export function toSessionUser(user: UserRow) {
+export function toSessionUser(user: UserRow, unit?: Pick<Ambulance, 'id' | 'provider' | 'service'> | null) {
   if (user.role === 'user') {
     return { id: user.id, role: user.role, name: user.name, phone: user.phone };
+  }
+  // A crew tablet (API.md → "Ekipaj planşeti"): the vehicle's code is its name.
+  if (user.role === 'crew') {
+    return { id: user.id, role: user.role, unitId: user.unitId, name: user.name, phone: user.phone, provider: unit?.provider ?? null, service: unit?.service ?? null };
   }
   return {
     id: user.id,

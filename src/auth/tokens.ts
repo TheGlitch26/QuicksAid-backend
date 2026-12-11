@@ -2,7 +2,7 @@
 // and as `?token=` on the WebSocket URL. Each token names a session (`sid`) so logout and
 // blocking can revoke it server-side (sessions table, phase 1).
 import { SignJWT, jwtVerify, errors as joseErrors } from 'jose';
-import type { Role } from './roles.js';
+import { ROLES, type Role } from './roles.js';
 
 export interface TokenClaims {
   sub: string; // user id
@@ -45,5 +45,5 @@ export function createTokenService(secret: string, issuer: string): TokenService
 }
 
 function isRole(value: unknown): value is Role {
-  return value === 'user' || value === 'dispatcher' || value === 'manager' || value === 'admin';
+  return (ROLES as readonly unknown[]).includes(value);
 }

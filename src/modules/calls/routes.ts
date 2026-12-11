@@ -3,6 +3,7 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { caller, guard } from '../../auth/plugin.js';
+import { CALL_STATUSES, OUTCOMES } from '../../domain/callStatus.js';
 import { unauthorized } from '../../lib/errors.js';
 import { T } from '../../lib/texts.js';
 import { parse } from '../../lib/validate.js';
@@ -75,6 +76,7 @@ const MessageRequest = z.object({ text: text(1000).optional(), voice: Voice.null
 const NoteRequest = z.object({ text: text(1000).default('') });
 const TransferRequest = z.object({ to: text(60) });
 const FamilyReplyRequest = z.object({ memberId: text(60).optional(), reply: text(60) });
+const CrewPatchRequest = z.object({ status: z.enum(CALL_STATUSES).optional(), outcome: z.enum(OUTCOMES).optional() });
 const LookupRequest = z.object({ fin: text(20).default('') });
 const IdParam = z.object({ id: text(60) });
 
@@ -85,16 +87,20 @@ export const callRoutes: FastifyPluginAsync = async (app) => {
   const me = (request: FastifyRequest) => caller(request).userId;
 
   async function actor(request: FastifyRequest): Promise<Actor> {
-    const user = await db.user.findUnique({ where: { id: caller(request).userId }, select: { id: true, role: true, name: true, desk: true } });
+    const user = await db.user.findUnique({ where: { id: caller(request).userId }, select: { id: true, role: true, name: true, desk: true, unitId: true } });
     if (!user) throw unauthorized();
     return user;
   }
 
   const staff = guard(['dispatcher', 'manager']);
+  const staffOrCrew = guard(['dispatcher', 'manager', 'crew']);
   const citizen = guard(['user']);
 
   // Fixed paths first (Fastify matches them before /calls/:id anyway).
-  app.get('/calls', { preHandler: staff }, async (request) => calls.listForStaff(await actor(request)));
+  app.get('/calls', { preHandler: staffOrCrew }, async (request) => {
+    const who = await actor(request);
+    return who.role === 'crew' ? calls.listForCrew(who.unitId ?? '') : calls.listForStaff(who);
+  });
   app.get('/calls/mine', { preHandler: citizen }, async (request) => calls.listMine(me(request)));
   app.post('/calls', { preHandler: citizen }, async (request) => calls.createForCitizen(me(request), parse(CitizenCallRequest, request.body)));
   app.post('/calls/phone', { preHandler: guard(['dispatcher'], { deniedMessage: T.phoneSheetOnly }) }, async (request) =>
@@ -102,7 +108,14 @@ export const callRoutes: FastifyPluginAsync = async (app) => {
   );
   app.post('/registry/lookup', { preHandler: staff }, async (request) => calls.lookup(parse(LookupRequest, request.body ?? {}).fin));
 
-  app.patch('/calls/:id', { preHandler: staff }, async (request) => calls.update(await actor(request), id(request), parse(CallPatchRequest, request.body ?? {})));
+  app.patch('/calls/:id', { preHandler: staffOrCrew }, async (request) => {
+    const who = await actor(request);
+    if (who.role !== 'crew') return calls.update(who, id(request), parse(CallPatchRequest, request.body ?? {}));
+    // A tablet sends only { status, outcome? }; anything else is not a step it can take (409, as in the mock).
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    const otherFields = Object.keys(body).some((key) => key !== 'status' && key !== 'outcome');
+    return calls.crewStep(who, id(request), parse(CrewPatchRequest, body), otherFields);
+  });
   app.post('/calls/:id/accept', { preHandler: guard(['dispatcher'], { deniedMessage: T.acceptDispatcherOnly }) }, async (request) =>
     calls.accept(await actor(request), id(request)),
   );

@@ -11,7 +11,7 @@ import { recordAudit } from '../audit/service.js';
 
 const STAFF_ROLES = ['dispatcher', 'manager', 'admin'] as const;
 const withManager = { manager: { select: { name: true } } } as const;
-const ROLE_ORDER = { admin: 0, manager: 1, dispatcher: 2, user: 3 } as const;
+const ROLE_ORDER = { admin: 0, manager: 1, dispatcher: 2, user: 3, crew: 4 } as const;
 
 export interface Actor {
   id: string;

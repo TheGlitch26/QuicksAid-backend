@@ -14,7 +14,7 @@ import { T } from '../../lib/texts.js';
 
 export const IDENTITY_TTL_MS = 10 * 60_000;
 
-export type LoginRole = 'user' | 'dispatcher' | 'admin';
+export type LoginRole = 'user' | 'dispatcher' | 'admin' | 'crew';
 
 export interface LoginInput {
   identifier: string;
@@ -35,7 +35,8 @@ export function createAuthService(ctx: AppContext) {
 
   async function issue(user: User, meta: SessionMeta) {
     const token = await sessions.start(user, meta);
-    return { token, user: toSessionUser(user) };
+    const unit = user.unitId ? await db.ambulance.findUnique({ where: { id: user.unitId } }) : null;
+    return { token, user: toSessionUser(user, unit) };
   }
 
   // ——— Login ———
@@ -107,8 +108,29 @@ export function createAuthService(ctx: AppContext) {
     return issue(updated, meta);
   }
 
+  // Crew tablet (API.md → "Ekipaj planşeti"): the unit code and the tablet password, no SMS code (the tablet stays
+  // in the vehicle). A vehicle that is not on the line (in service) cannot sign in.
+  async function loginCrew(input: LoginInput, meta: SessionMeta): Promise<LoginResult> {
+    const code = input.identifier.trim().toUpperCase();
+    const limitKey = `crew:${code}`;
+    if (!limits.login.hit(limitKey)) throw tooMany();
+
+    const found = await db.user.findUnique({ where: { login: code }, include: { unit: true } });
+    const user = found?.role === 'crew' && found.unit ? found : null;
+    const ok = user ? await verifySecret(user.passwordHash, input.password) : await burnVerify(input.password);
+    if (!user || !ok) throw unauthorized(T.wrongCrewCredentials, 'wrong_credentials');
+    if (user.status === 'blocked') throw forbidden(T.accountBlocked, 'blocked');
+    if (user.unit!.status !== 'available') throw forbidden(T.crewOutOfService, 'unit_out_of_service');
+
+    limits.login.reset(limitKey);
+    const updated = await db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+    return issue(updated, meta);
+  }
+
   async function login(input: LoginInput, meta: SessionMeta): Promise<LoginResult> {
-    return input.role === 'user' ? loginCitizen(input, meta) : loginStaff(input, meta);
+    if (input.role === 'user') return loginCitizen(input, meta);
+    if (input.role === 'crew') return loginCrew(input, meta);
+    return loginStaff(input, meta);
   }
 
   // ——— Citizen sign-up: identity → SMS code → account ———
@@ -229,6 +251,8 @@ export function createAuthService(ctx: AppContext) {
   async function changePassword(userId: string, sessionId: string, input: { current: string; next: string }) {
     const user = await db.user.findUnique({ where: { id: userId } });
     if (!user) throw unauthorized(T.sessionNotFound);
+    // A tablet is shared by everyone on the vehicle: only the admin sets its password.
+    if (user.role === 'crew') throw forbidden(T.noPermission, 'crew_password_admin_only');
     if (!(await verifySecret(user.passwordHash, input.current))) throw badRequest(T.wrongCurrentPassword, 'wrong_password');
     if (input.current === input.next) throw badRequest(T.samePassword, 'same_password');
     minLength(input.next);

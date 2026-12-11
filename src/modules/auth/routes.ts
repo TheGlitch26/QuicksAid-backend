@@ -13,7 +13,7 @@ const text = (max = 200) => z.string().max(max);
 const LoginRequest = z.object({
   identifier: text(60),
   password: text(200),
-  role: z.enum(['user', 'dispatcher', 'admin']),
+  role: z.enum(['user', 'dispatcher', 'admin', 'crew']),
   desk: z.string().max(20).nullish(), // checked by the service: missing / unknown → 400 with the desk message
   code: z.union([z.string(), z.number()]).nullish().transform((value) => (value == null ? value : String(value))),
 });

@@ -30,6 +30,27 @@ export const ALLOWED: Record<string, readonly string[]> = {
   transporting: ['closed'],
 };
 
+/**
+ * The crew tablet's buttons (frontend callStatus.js → CREW_STEPS): the only steps a crew may record.
+ * The dispatcher answers hosp-request (hosp-selected, or arrived when hospitalisation is refused).
+ */
+export const CREW_STEPS: Record<string, ReadonlyArray<{ status: string; outcome: CallOutcome | null }>> = {
+  'on-way': [{ status: 'arrived', outcome: null }],
+  arrived: [
+    { status: 'closed', outcome: 'done' },
+    { status: 'hosp-request', outcome: null },
+  ],
+  'hosp-selected': [{ status: 'transporting', outcome: null }],
+  transporting: [{ status: 'closed', outcome: 'hospitalized' }],
+};
+
+export const crewStepAllowed = (status: string, patch: { status?: string | undefined; outcome?: string | undefined }) =>
+  (CREW_STEPS[status] ?? []).some((step) => step.status === patch.status && step.outcome === (patch.status === 'closed' ? (patch.outcome ?? null) : null));
+
+/** A tablet sees its calls from "on-way" on, and the ones it worked that closed in the last CREW_DONE_MS. */
+export const CREW_VISIBLE: readonly string[] = [...CREW_BUSY, 'closed'];
+export const CREW_DONE_MS = 24 * 60 * 60_000;
+
 /** The state shown to people: the status, or for a closed call its outcome (or "cancelled"). */
 export type CallState = Exclude<CallStatus, 'closed'> | CallOutcome | 'cancelled';
 export const stateOf = (call: { status: string; outcome: string | null; cancelled: boolean }): CallState =>
