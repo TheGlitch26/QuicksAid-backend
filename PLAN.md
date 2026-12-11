@@ -131,28 +131,57 @@ Decisions made in phase 4:
 - Changing the priority requires `severityReason` (API.md), with the dictionary's text "Prioriteti dəyişmək üçün səbəb yazın."; the mock filled in "—".
 - Transfer: only to an active (not blocked) dispatcher, and only while the call is open. The previous dispatcher's pending desk change can then apply.
 
-### Phase 5 — Real time
-- [ ] `/ws?token=` with channels `calls`, `notifications`, `family`, `phone`, `staff`, `reasons` (+ `units`)
-- [ ] Fan-out rules from API.md (manager: all calls; dispatcher: own + own desk's pending, incl. "taken by someone else"; citizen: own)
-- [ ] `FamilyLink.call` snapshot pushed to emergency contacts on every status change
+## Remaining work — new route (2026-12-11)
 
-### Phase 6 — Phone desk and team
-- [ ] Simulated telephony: ringing → answer / reject (forward to another ready phone dispatcher, 409 if none) / missed after 45 s; hold, end, dial-back (link to the open call), outcome
-- [ ] Caller matching: `registered`, `repeat` (open call), 30-day `history`
-- [ ] Presence, `GET /team` with today's stats, `PUT /team/:id/desk` with `pendingDesk` applied when work ends
+The frontend moved from v0.20 to **v0.22** after phase 4. Found by comparing `openapi.yaml` with the contract types generated in phase 0, and by reading `API.md`, `TODO.md` and `mockApi.js`:
 
-### Phase 7 — Jobs and dev simulators
-- [ ] Medication reminders at each dose time, "treatment ends" notice the day before `end`
-- [ ] Dev-only (DEV_TOOLS): the demo invite codes TTY-5512 / TTY-7340 approve themselves a few seconds after joining (as the mock does), and Leyla's demo SOS runs through every stage for her family link
-- [ ] Dev-only (DEV_TOOLS): crew simulator (arrived → hosp-request → transporting → closed), incoming phone calls, demo SOS, the first accepted family member's automatic "Yoldayam" reply. These replace the frontend's `crewSimMs`, `phoneSimMs`, `simulateMs`
+| Change in the frontend | Effect on the backend (already built in phases 2–4) |
+| --- | --- |
+| **Priority 1–5 is gone; the level is only Qırmızı / Sadə** (v0.21) | `Reason.priority` removed; `SosCall.severity`, `suggestedSeverity`, `severityConfirmed` → `redFlag`, `suggestedRedFlag`, `levelConfirmed`; PATCH `severity`, `severityReason`, `confirmSeverity` → `redFlag`, `levelReason`, `confirmLevel`; event type `priority` → `level`. Chest pain and breathing are now red types by default |
+| **Rating removed** (v0.21) | `POST /calls/:id/rating` and `SosCall.rating` deleted |
+| **No hospital choice in a government SOS** (v0.21) | `POST /calls`: `hospitalId` stays `null` for government; the dispatcher picks it at `hosp-selected`. A private service keeps the citizen's clinic |
+| **"For someone else" address note** (v0.21) | `forOther: { relation, addressNote }` (optional, max 300) |
+| **Birth date instead of age in the profile** (v0.21) | `Profile.age` is computed and may be `null`; `birthDate` may be `null` and an unverified account may set it (`PATCH /profile`, 400 for a future date or over 120 years) |
+| **Crew tablet `/ekipaj`, new role `crew`** (v0.22) | New login, call visibility and limited PATCH rules (API.md → "Ekipaj planşeti") |
+| Terms checkbox, theme, offline first aid, medication UI | Frontend only, nothing to do |
 
-### Phase 8 — Seed and integration
-- [ ] `prisma/seed.ts` ported from `frontend/src/core/data/mock.js`: same demo accounts (`DSP-0103 / demo1234`, `DSP-0117`, `MDR-0001`, `DSP-0124 / Tmp-4821`, blocked `DSP-0098`, `ADM-0001 / admin1234`, citizen) and data
-- [ ] Run the frontend with `VITE_API_MODE=http` (needs a local `frontend/.env`; ask first) and walk every screen: citizen, phone desk, app desk, manager, admin
-- [ ] Contract tests: responses checked against `openapi.yaml`
+### Phase 5 — Catch up with frontend v0.22
+- [ ] Regenerate `src/contract/openapi.d.ts` (`npm run contract:types`)
+- [ ] Level instead of priority: migration drops `Reason.priority`, renames the call columns (`suggestedRedFlag`, `levelConfirmed`; existing rows keep their confirmation); `assessLevel` port (red = red type or a danger word in the note; medical conditions no longer count); `reason` text "… · nümunə triaj qaydası"; PATCH `redFlag` + `levelReason` (400 "Dərəcəni dəyişmək üçün səbəb yazın." when missing), `confirmLevel`; `on-way` confirms the level; event `level` with "Dərəcə dəyişdirildi: {from} → {to}. Səbəb: {reason}" / "Dərəcə təsdiqləndi: {level}"; audit target "(qırmızı, vətəndaş tətbiqində)"
+- [ ] Seed: red types updated to the new `triageRules.js` list (adds `chest`, `breath`); the demo calls get the new fields
+- [ ] Remove rating (route, column, seed, tests)
+- [ ] `POST /calls`: government → `hospitalId: null`; private → the chosen clinic or the nearest one; `forOther.addressNote`
+- [ ] Profile: `age` and `birthDate` nullable; `PATCH /profile { birthDate }` only for an unverified account (400 "Doğum tarixi düzgün deyil.")
+- [ ] Tests and the contract check against the new `openapi.yaml`
+
+### Phase 6 — Crew tablet (`role: crew`)
+- [ ] Role `crew`: one account per vehicle (a `User` with `login` = unit code and a link to the `Ambulance`), so sessions, password hashing and blocking are reused
+- [ ] `POST /auth/login { identifier: "TTY-07", password, role: "crew" }` → `{ token, user: { id, role: "crew", unitId, name, provider, service } }`; no SMS code; 401 "Ekipaj kodu və ya şifrə yanlışdır."; vehicle in service → 403 "Bu ekipaj hazırda xətdə deyil (təmirdə). Dispetçerə müraciət edin."
+- [ ] `GET /calls` for crew: only its own unit's calls in `on-way … transporting`, plus the ones it closed in the last 24 hours
+- [ ] `PATCH /calls/:id` for crew: only `{ status, outcome? }` and only the tablet steps (on-way → arrived; arrived → closed done / hosp-request; hosp-selected → transporting; transporting → closed hospitalized); another unit's call → 403 "Bu çağırış sizin ekipaja aid deyil."; anything else → 409; `actor` = unit code; same citizen and family notifications
+- [ ] Admin: tablet passwords (create / reset, shown once, audited). **Not in the contract yet** (the frontend has no screen): propose `POST /admin/ambulances/:id/tablet-password → { ambulance, tempPassword }` to the frontend
+- [ ] Seed: a tablet account for every crew, password `demo1234` (as the frontend's demo); tests
+
+### Phase 7 — Real time (WebSocket)
+- [ ] `/ws?token=` with channels `calls`, `notifications`, `family`, `phone`, `staff`, `reasons`, `units`; reconnect-friendly (the frontend retries every 3 s)
+- [ ] Fan-out: manager all calls; dispatcher own + own desk's pending (also when someone else takes it, so it leaves the queue); citizen own calls without `notes`; **crew only its own unit's calls**; per-user messages by `userIds`
+- [ ] `units`: `unit.updated` when a crew becomes busy or free
+
+### Phase 8 — Phone desk and team
+- [ ] Simulated telephony: ringing → answer / reject (forward to another ready phone dispatcher, 409 if none) / missed after 45 s; hold, end, dial-back (link to the open call), outcome (`repeat` writes "Təkrar zəng" to the call)
+- [ ] Caller matching: `registered`, `repeat` (open call), 30-day `history`; `phoneCallId` from the call sheet links the call
+- [ ] Presence (`PUT /staff/me/presence`), `GET /team` with today's stats, `PUT /team/:id/desk` (`pendingDesk` already works since phase 4)
+
+### Phase 9 — Jobs and dev simulators
+- [ ] Medication reminders at each dose time, "Müalicə bitir" the day before `end`
+- [ ] Dev-only (DEV_TOOLS), replacing the frontend's config switches: `crewSimMs` (units without a tablet move on their own), `crewDemoMs` (a demo call for an idle tablet; the demo dispatcher answers its hospital request), `demoFlowMs` (citizen demo), `simulateMs` (demo SOS), `phoneSimMs` (demo phone calls); demo invite codes TTY-5512 / TTY-7340 approve themselves and Leyla's demo SOS runs through every stage; the first accepted family member answers "Yoldayam"
+
+### Phase 10 — Integration
+- [ ] Run the frontend with `VITE_API_MODE=http` and walk every screen: citizen, phone desk, app desk, manager, admin, crew tablet (`/ekipaj`)
+- [ ] Full contract check against `openapi.yaml`; README demo accounts table with the crew login
 
 ## Later (advanced, not in core)
-SIMA login and registration · AI features · voice and file uploads (`POST /uploads`, multipart) · Web Push (VAPID) · real SMS provider · real telephony (SIP / WebRTC) and call recordings · crew tablet app endpoints · real geocoding (Nominatim / Google) · real ID registry · Redis for multi-instance WebSocket · shared `packages/shared` (types, triage, statuses) for web and mobile, which needs frontend changes.
+SIMA login and registration · AI features · voice and file uploads (`POST /uploads`, multipart) · Web Push (VAPID, `POST /push/subscriptions`) · real SMS provider · real telephony (SIP / WebRTC) and call recordings (`GET /phone/calls/:id/recording`) · crew tablet extras the frontend lists as future: GPS (`POST /crew/location` every 10–15 s, live unit position for dispatchers and family), messages from the tablet, the refusal sheet on the tablet · `GET /stats` (optional; the frontend computes stats from `/calls`) · real geocoding (Nominatim / Google) · real ID registry · Redis for multi-instance WebSocket · shared `packages/shared` (types, triage, statuses) for web and mobile, which needs frontend changes.
 
 ## Texts the frontend dictionary does not have yet
 The server sends these Azerbaijani texts; until `frontend/src/core/i18n/en.js` and `ru.js` get them, they show in Azerbaijani in every language. Full list with context: `src/lib/texts.ts` (marked `NEW`).
