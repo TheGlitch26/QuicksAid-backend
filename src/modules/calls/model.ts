@@ -76,13 +76,14 @@ export interface CallData {
   callerName: string | null;
   callerPhone: string | null;
   callerExtra: string | null;
-  forOther: { relation: string } | null;
+  forOther: { relation: string; addressNote: string | null } | null;
   symptomId: string;
   symptom: string;
-  severity: number;
-  suggestedSeverity: number;
-  severityConfirmed: boolean;
+  /** The level: true is Qırmızı (red), false is Sadə (the dispatcher's latest decision). */
   redFlag: boolean;
+  /** What the triage suggested (never changes). */
+  suggestedRedFlag: boolean;
+  levelConfirmed: boolean;
   triageFlags: string[];
   reason: string;
   summary: string;
@@ -108,7 +109,6 @@ export interface CallData {
   messages: CallMessage[];
   notes: CallNote[];
   familyReplies: FamilyReply[];
-  rating: { stars: number; comment: string; at: string } | null;
 }
 
 const json = <T>(value: Prisma.JsonValue | null): T => value as unknown as T;
@@ -138,10 +138,9 @@ export function toCall(row: CallRow): CallData {
     forOther: json(row.forOther),
     symptomId: row.symptomId,
     symptom: row.symptom,
-    severity: row.severity,
-    suggestedSeverity: row.suggestedSeverity,
-    severityConfirmed: row.severityConfirmed,
     redFlag: row.redFlag,
+    suggestedRedFlag: row.suggestedRedFlag,
+    levelConfirmed: row.levelConfirmed,
     triageFlags: row.triageFlags,
     reason: row.reason,
     summary: row.summary,
@@ -167,7 +166,6 @@ export function toCall(row: CallRow): CallData {
     messages: json(row.messages),
     notes: json(row.notes),
     familyReplies: json(row.familyReplies),
-    rating: json(row.rating),
   };
 }
 
@@ -201,10 +199,9 @@ export function toRow(call: CallData) {
     forOther: nullable(call.forOther),
     symptomId: call.symptomId,
     symptom: call.symptom,
-    severity: call.severity,
-    suggestedSeverity: call.suggestedSeverity,
-    severityConfirmed: call.severityConfirmed,
     redFlag: call.redFlag,
+    suggestedRedFlag: call.suggestedRedFlag,
+    levelConfirmed: call.levelConfirmed,
     triageFlags: call.triageFlags,
     reason: call.reason,
     summary: call.summary,
@@ -230,7 +227,6 @@ export function toRow(call: CallData) {
     messages: list(call.messages),
     notes: list(call.notes),
     familyReplies: list(call.familyReplies),
-    rating: nullable(call.rating),
   } satisfies Prisma.CallUncheckedCreateInput;
 }
 

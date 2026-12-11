@@ -10,7 +10,6 @@ import { OTHER_POSITION } from '../../seed/reference.js';
 import { recordAudit } from '../audit/service.js';
 import type { Actor } from '../admin/staff.service.js';
 
-const clampPriority = (value: number) => Math.max(1, Math.min(5, Math.round(value) || 3));
 const keyOf = (label: string) => label.toLocaleLowerCase('az');
 
 function cleanLabel(raw: string) {
@@ -36,10 +35,9 @@ export function createReasonService({ db, events }: AppContext) {
     return rows.map(toReason);
   }
 
-  async function create(actor: Actor, input: { label: string; redFlag: boolean; priority?: number | null | undefined; citizen?: boolean | undefined }) {
+  async function create(actor: Actor, input: { label: string; redFlag: boolean; citizen?: boolean | undefined }) {
     const label = cleanLabel(input.label);
     if (await labelTaken(label)) throw conflict(T.reasonExists, 'reason_exists');
-    const priority = clampPriority(input.priority ?? (input.redFlag ? 5 : 3));
     const citizen = Boolean(input.citizen);
 
     const last = await db.reason.findFirst({ where: { id: { not: OTHER_REASON_ID } }, orderBy: { position: 'desc' }, select: { position: true } });
@@ -50,7 +48,6 @@ export function createReasonService({ db, events }: AppContext) {
           label,
           labelKey: keyOf(label),
           icon: input.redFlag ? 'flag' : 'aid',
-          priority,
           redFlag: input.redFlag,
           active: true,
           builtIn: false,
@@ -63,7 +60,7 @@ export function createReasonService({ db, events }: AppContext) {
       await recordAudit(tx, {
         actor,
         action: AUDIT.reasonAdded,
-        target: `${label} (${input.redFlag ? 'qırmızı' : 'sadə'}, prioritet ${priority}${citizen ? ', vətəndaş tətbiqində' : ''})`,
+        target: `${label} (${input.redFlag ? 'qırmızı' : 'sadə'}${citizen ? ', vətəndaş tətbiqində' : ''})`,
       });
       return created;
     });
@@ -74,12 +71,12 @@ export function createReasonService({ db, events }: AppContext) {
   async function update(
     actor: Actor,
     id: string,
-    patch: { label?: string | undefined; redFlag?: boolean | undefined; priority?: number | undefined; active?: boolean | undefined; citizen?: boolean | undefined },
+    patch: { label?: string | undefined; redFlag?: boolean | undefined; active?: boolean | undefined; citizen?: boolean | undefined },
   ) {
     const reason = await db.reason.findUnique({ where: { id } });
     if (!reason) throw notFound(T.reasonNotFound, 'reason_not_found');
 
-    const next = { label: reason.label, redFlag: reason.redFlag, priority: reason.priority, active: reason.active, citizen: reason.citizen };
+    const next = { label: reason.label, redFlag: reason.redFlag, active: reason.active, citizen: reason.citizen };
     if (patch.label !== undefined) {
       // Built-in names are translation keys in the frontend and stay fixed.
       if (reason.builtIn) throw badRequest(T.builtInName, 'builtin_name');
@@ -87,7 +84,6 @@ export function createReasonService({ db, events }: AppContext) {
       if (await labelTaken(next.label, id)) throw conflict(T.reasonExists, 'reason_exists');
     }
     if (patch.redFlag !== undefined) next.redFlag = patch.redFlag;
-    if (patch.priority !== undefined) next.priority = clampPriority(patch.priority);
     if (patch.active !== undefined) {
       if (id === OTHER_REASON_ID && !patch.active) throw badRequest(T.otherAlwaysActive, 'other_required');
       next.active = patch.active;
@@ -97,10 +93,9 @@ export function createReasonService({ db, events }: AppContext) {
       next.citizen = patch.citizen;
     }
 
-    // Audit text in the mock's words: "Suda boğulma: qırmızı, prioritet 4, deaktiv".
+    // Audit text in the mock's words: "Suda boğulma: qırmızı, deaktiv".
     const changes = [
       next.redFlag !== reason.redFlag && (next.redFlag ? 'qırmızı' : 'sadə'),
-      next.priority !== reason.priority && `prioritet ${next.priority}`,
       next.active !== reason.active && (next.active ? 'aktiv' : 'deaktiv'),
       next.citizen !== reason.citizen && (next.citizen ? 'vətəndaş tətbiqinə əlavə edildi' : 'vətəndaş tətbiqindən çıxarıldı'),
       next.label !== reason.label && `ad: ${next.label}`,

@@ -11,13 +11,22 @@ export const isValidSerial = (serial: string) => SERIAL.test(serial);
 /** "5ZK8H2P" → "5Z•••2P". The full FIN is never sent before the account exists. */
 export const maskFin = (fin: string) => `${fin.slice(0, 2)}•••${fin.slice(-2)}`;
 
-/** Age in whole years from a registry date "dd.MM.yyyy". */
-export function ageFrom(birthDate: string, today = new Date()): number {
-  const [day, month, year] = birthDate.split('.').map(Number);
-  if (!day || !month || !year) return 0;
+export const MAX_AGE = 120;
+
+/**
+ * Age in whole years from a date "dd.MM.yyyy". null when there is no date, it is not a real calendar day,
+ * it lies in the future or it is more than MAX_AGE years ago.
+ */
+export function ageFrom(birthDate: string | null | undefined, today = new Date()): number | null {
+  const match = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(birthDate ?? '');
+  if (!match) return null;
+  const [day, month, year] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
   const m = today.getMonth() + 1;
   const beforeBirthday = m < month || (m === month && today.getDate() < day);
-  return today.getFullYear() - year - (beforeBirthday ? 1 : 0);
+  const age = today.getFullYear() - year - (beforeBirthday ? 1 : 0);
+  return age >= 0 && age <= MAX_AGE ? age : null;
 }
 
 /** Placeholder ID photo (same silhouette as the frontend's demoIdPhoto) until the registry gives real photos. */

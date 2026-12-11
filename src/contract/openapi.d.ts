@@ -14,7 +14,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Giriş. Dispetçer və müdir: masa (desk) + ID + şifrə → LoginResponse. Admin: 2 addım — əvvəl {otpRequired}, sonra code ilə LoginResponse.
+         * Giriş. Dispetçer və müdir: masa (desk) + ID + şifrə → LoginResponse. Admin: 2 addım — əvvəl {otpRequired}, sonra code ilə LoginResponse. Ekipaj: maşın kodu + planşet şifrəsi (admin verir); maşın xətdə deyilsə (təmir, texniki baxış) 403.
          * @description Kim: token tələb etmir
          */
         post: {
@@ -1404,7 +1404,7 @@ export interface paths {
         };
         put?: never;
         /**
-         * Yeni növ: ad, Qırmızı / Sadə, prioritet
+         * Yeni növ: ad, Qırmızı / Sadə, vətəndaş tətbiqində
          * @description Kim: müdir
          */
         post: {
@@ -1454,7 +1454,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Qırmızı / Sadə, prioritet, aktiv, vətəndaş tətbiqində, ad
+         * Qırmızı / Sadə, aktiv, vətəndaş tətbiqində, ad
          * @description Kim: müdir
          */
         patch: {
@@ -1497,8 +1497,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Dispetçerə: özününkülər + öz masasının pending-ləri; müdirə: hamısı
-         * @description Kim: dispetçer, müdir
+         * Dispetçerə: özününkülər + öz masasının pending-ləri; müdirə: hamısı; ekipaja: yalnız öz maşınına göndərilmiş aktiv çağırışlar + son 24 saatda bağladıqları
+         * @description Kim: dispetçer, müdir, ekipaj
          */
         get: {
             parameters: {
@@ -1654,8 +1654,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Status, ekipaj, ünvan, prioritet, imtina, əl ilə bağlama...
-         * @description Kim: dispetçer (sahibi)
+         * Dispetçer: status, ekipaj, ünvan, dərəcə (Qırmızı / Sadə), imtina, əl ilə bağlama... Ekipaj yalnız status (+ bağlayanda outcome) göndərə bilər və yalnız bu keçidlər: on-way → arrived; arrived → closed (outcome done) və ya hosp-request; hosp-selected → transporting; transporting → closed (outcome hospitalized). Başqa sahə və ya keçid → 409, başqa maşının çağırışı → 403
+         * @description Kim: dispetçer (sahibi), ekipaj (öz maşını)
          */
         patch: {
             parameters: {
@@ -1951,51 +1951,6 @@ export interface paths {
                     };
                 };
                 400: components["responses"]["E400"];
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/calls/{id}/rating": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Qiymət
-         * @description Kim: vətəndaş
-         */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["RatingRequest"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["SosCall"];
-                    };
-                };
             };
         };
         delete?: never;
@@ -2747,15 +2702,15 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
-         * @description Hesabın rolu. Vətəndaş "user"-dir. user — vətəndaş (mobil tətbiq); dispatcher — dispetçer; manager — müdir (baş tibb bacısı); admin — admin
+         * @description Hesabın rolu. Vətəndaş "user"-dir. user — vətəndaş (mobil tətbiq); dispatcher — dispetçer; manager — müdir (baş tibb bacısı); admin — admin; crew — ekipaj planşeti (təcili yardım maşını)
          * @enum {string}
          */
-        Role: "user" | "dispatcher" | "manager" | "admin";
+        Role: "user" | "dispatcher" | "manager" | "admin" | "crew";
         /**
-         * @description Giriş ekranında seçilən rol. "dispatcher" həm dispetçer, həm müdir hesabını qəbul edir. user — vətəndaş; dispatcher — dispetçer və ya müdir; admin — admin
+         * @description Giriş ekranında seçilən rol. "dispatcher" həm dispetçer, həm müdir hesabını qəbul edir. user — vətəndaş; dispatcher — dispetçer və ya müdir; admin — admin; crew — ekipaj (/ekipaj): identifier = maşının kodu, məs. TTY-07
          * @enum {string}
          */
-        LoginRole: "user" | "dispatcher" | "admin";
+        LoginRole: "user" | "dispatcher" | "admin" | "crew";
         /**
          * @description Dispetçer girişində seçilən masa (/dispetcer: Tətbiq · Zəng · Müdir). Hesabla uyğun gəlməlidir, əks halda 403. app — "Tətbiq" — dispetçerin masası app olmalıdır; phone — "Zəng" — dispetçerin masası phone olmalıdır; manager — "Müdir" — yalnız müdir hesabı
          * @enum {string}
@@ -2857,10 +2812,10 @@ export interface components {
          */
         NoteRole: "dispatcher" | "manager";
         /**
-         * @description Çağırışın vaxt xəttindəki hadisə. Status dəyişəndə type = yeni status. created — yarandı; assigned — ekipaj təyin edildi; hosp-denied — dispetçer icazə vermədi; cancelled — vətəndaş ləğv etdi; transfer — başqa dispetçerə ötürüldü; priority — prioritet təsdiqləndi / dəyişdi; update — digər dəyişiklik (ünvan, məlumat, gözləmə siyahısı)
+         * @description Çağırışın vaxt xəttindəki hadisə. Status dəyişəndə type = yeni status. created — yarandı; assigned — ekipaj təyin edildi; hosp-denied — dispetçer icazə vermədi; cancelled — vətəndaş ləğv etdi; transfer — başqa dispetçerə ötürüldü; level — dərəcə (Qırmızı / Sadə) təsdiqləndi / dəyişdi; update — digər dəyişiklik (ünvan, məlumat, gözləmə siyahısı)
          * @enum {string}
          */
-        EventType: "created" | "accepted" | "assigned" | "on-way" | "arrived" | "hosp-request" | "hosp-denied" | "hosp-selected" | "transporting" | "closed" | "cancelled" | "transfer" | "priority" | "update";
+        EventType: "created" | "accepted" | "assigned" | "on-way" | "arrived" | "hosp-request" | "hosp-denied" | "hosp-selected" | "transporting" | "closed" | "cancelled" | "transfer" | "level" | "update";
         /**
          * @description Ailə dəvətinin vəziyyəti. pending — dəvət göndərilib; accepted — qəbul edilib
          * @enum {string}
@@ -2955,6 +2910,8 @@ export interface components {
             presence?: components["schemas"]["Presence"] | null;
             /** @description Yalnız işçi: true → tətbiqə buraxılmır, əvvəl şifrəni dəyişməlidir */
             mustChangePassword?: boolean;
+            /** @description Yalnız ekipaj (role = crew): maşının ID-si (TTY-07). Ekipaj yalnız ambulanceId = unitId olan çağırışları görür */
+            unitId?: string | null;
         };
         /**
          * @description Admin panelində işçi (dispetçer, müdir, admin). Şifrə heç vaxt qaytarılmır.
@@ -2970,8 +2927,8 @@ export interface components {
          *       "status": "active",
          *       "presence": "busy",
          *       "mustChangePassword": false,
-         *       "lastLoginAt": "2026-12-03T16:13:24.691Z",
-         *       "createdAt": "2026-08-05T16:43:24.691Z",
+         *       "lastLoginAt": "2026-12-10T20:10:09.690Z",
+         *       "createdAt": "2026-08-12T20:40:09.690Z",
          *       "managerName": "Səadət Kərimli"
          *     }
          */
@@ -3053,11 +3010,10 @@ export interface components {
             prescription?: components["schemas"]["Prescription"][];
         };
         /**
-         * @description Vətəndaşın tibbi profili ("tibbi kart"). `name`, `age`, `birthDate`, `idPhoto`, `verified`, `idCard` reyestrdən gəlir — vətəndaş dəyişə bilməz.
+         * @description Vətəndaşın tibbi profili ("tibbi kart"). Şəxsiyyəti təsdiqlənibsə `name`, `birthDate`, `idPhoto`, `verified`, `idCard` reyestrdən gəlir — vətəndaş dəyişə bilməz. `age` həmişə serverin `birthDate`-dən hesabladığı sahədir.
          * @example {
          *       "userId": "u-1",
          *       "name": "Nigar Həsənova",
-         *       "age": 31,
          *       "birthDate": "14.03.1995",
          *       "verified": {
          *         "method": "id",
@@ -3109,7 +3065,8 @@ export interface components {
          *           "hospital": "Kliniki Tibbi Mərkəz",
          *           "prescription": []
          *         }
-         *       ]
+         *       ],
+         *       "age": 31
          *     }
          */
         Profile: {
@@ -3117,13 +3074,13 @@ export interface components {
             userId: string;
             /** @description reyestrdən */
             name: string;
-            /** @description reyestrdən (doğum tarixindən) */
-            age: number;
+            /** @description Yalnız oxunur: server birthDate-dən hesablayır */
+            age: number | null;
             /**
-             * @description reyestrdən, dd.MM.yyyy
+             * @description dd.MM.yyyy. Təsdiqlənmiş hesabda reyestrdən; yoxsa vətəndaş "Profili hazırlayaq"da və profildə daxil edir
              * @example 14.03.1995
              */
-            birthDate: string;
+            birthDate: string | null;
             verified: components["schemas"]["Verification"] | null;
             idCard?: components["schemas"]["IdCard"] | null;
             /** @description Sənəd şəkli (URL). Dispetçerə çağırışda `photo` kimi gedir */
@@ -3261,17 +3218,16 @@ export interface components {
             lng: number;
         };
         /**
-         * @description Çağırış növü (səbəb). Müdir (həkim) idarə edir: yeni növ əlavə edir, "Qırmızı" / "Sadə" və prioritet seçir, lazımsızı söndürür. Server triajı bu kataloqla hesablayır: başlanğıc bal = `priority`, `redFlag = true` → çağırışda qırmızı bayraq. Dəyişiklik `reasons` kanalı ilə bütün masalara gedir və audit jurnalına yazılır.
+         * @description Çağırış növü (səbəb). Müdir (həkim) idarə edir: yeni növ əlavə edir, "Qırmızı" və ya "Sadə" seçir, lazımsızı söndürür. Dərəcə yalnız bu ikisidir — bal / prioritet yoxdur. Server triajı bu kataloqla hesablayır: `redFlag = true` (və ya qeyddə təhlükə sözü) → çağırış qırmızı gəlir. Dəyişiklik `reasons` kanalı ilə bütün masalara gedir və audit jurnalına yazılır.
          * @example {
          *       "id": "headache",
          *       "label": "Baş ağrısı",
          *       "icon": "brain",
-         *       "priority": 5,
          *       "redFlag": true,
          *       "active": true,
          *       "builtIn": true,
          *       "citizen": false,
-         *       "updatedAt": "2026-12-03T16:43:28.730Z",
+         *       "updatedAt": "2026-12-10T20:40:13.724Z",
          *       "updatedBy": "Səadət Kərimli"
          *     }
          */
@@ -3282,8 +3238,6 @@ export interface components {
             label: string;
             /** @description İkon adı (frontend) */
             icon: string;
-            /** @description Başlanğıc prioritet 1–5 (tibbi kartda risk xəstəliyi varsa +1, maks. 5) */
-            priority: number;
             /** @description true → "Qırmızı": dispetçerdə qırmızı bayraq, təsdiqə qədər səs siqnalı */
             redFlag: boolean;
             /** @description false → zəng vərəqəsində görünmür (köhnə çağırışlarda adı qalır). "other" həmişə true */
@@ -3398,6 +3352,8 @@ export interface components {
         /** @description "Başqası üçün" çağırış. */
         ForOther: {
             relation: components["schemas"]["Relation"];
+            /** @description Çağıranın ünvan qeydi: mənzil, mərtəbə, giriş və ya dəqiq ünvan bilinmirsə bildiyi (maks. 300) */
+            addressNote?: string | null;
         };
         /** @description "Ekipaj gözləyir" siyahısı. */
         WaitingCrew: {
@@ -3471,14 +3427,6 @@ export interface components {
             /** Format: date-time */
             at: string;
         };
-        /** @description Vətəndaşın qiyməti. */
-        Rating: {
-            /** @description 1–5 */
-            stars: number;
-            comment?: string;
-            /** Format: date-time */
-            at: string;
-        };
         /** @description Evə həkim çağırışı (yalnız service = doctor). */
         DoctorRequest: {
             patientType: components["schemas"]["PatientType"];
@@ -3504,11 +3452,11 @@ export interface components {
         /**
          * @description Çağırış — həm tətbiqdən SOS, həm 103 zəngindən yaranan. Ən böyük class-dır.
          * @example {
-         *       "id": "ph-207749o4",
+         *       "id": "ph-212747e3",
          *       "protocol": "260070420",
          *       "source": "phone",
          *       "userId": null,
-         *       "createdAt": "2026-12-03T16:43:27.749Z",
+         *       "createdAt": "2026-12-10T20:40:12.747Z",
          *       "status": "accepted",
          *       "outcome": null,
          *       "dispatcherId": "d-2",
@@ -3520,33 +3468,33 @@ export interface components {
          *       "age": 60,
          *       "symptomId": "chest",
          *       "symptom": "Sinə ağrısı",
-         *       "severity": 5,
-         *       "suggestedSeverity": 5,
-         *       "severityConfirmed": false,
-         *       "redFlag": false,
-         *       "triageFlags": [],
-         *       "reason": "Sinə ağrısı · nümunə triage qaydası",
+         *       "redFlag": true,
+         *       "suggestedRedFlag": true,
+         *       "levelConfirmed": false,
+         *       "triageFlags": [
+         *         "symptom"
+         *       ],
+         *       "reason": "Sinə ağrısı · nümunə triaj qaydası",
          *       "summary": "Ambulans: Sinə ağrısı.",
          *       "condition": "Telefonla",
          *       "medical": null,
          *       "location": "Xətai rayonu, Nobel prospekti, bina 15, korpus 2, mərtəbə 3, mənzil 41",
-         *       "lat": 40.36263,
-         *       "lng": 49.8897,
+         *       "lat": 40.36362,
+         *       "lng": 49.8858,
          *       "provider": "government",
          *       "service": "ambulance",
          *       "doctor": null,
-         *       "hospitalId": "gov-1",
+         *       "hospitalId": null,
          *       "ambulanceId": "TTY-02",
          *       "eta": 3,
          *       "duplicate": false,
          *       "note": "x",
          *       "voice": null,
-         *       "rating": null,
          *       "events": [
          *         {
-         *           "id": "e-mx7saglh8po4",
+         *           "id": "e-mxi0tvwr4o4v",
          *           "type": "created",
-         *           "at": "2026-12-03T16:43:27.749Z",
+         *           "at": "2026-12-10T20:40:12.747Z",
          *           "actor": "Orxan Quliyev",
          *           "text": "Zəng qəbul edildi, çağırış yaradıldı",
          *           "params": null
@@ -3616,13 +3564,12 @@ export interface components {
             symptomId: string;
             /** @description Şikayətin adı */
             symptom: string;
-            /** @description Prioritet 1–5 (dispetçerin son qərarı) */
-            severity: number;
-            /** @description Triajın təklifi (dəyişmir) */
-            suggestedSeverity: number;
-            severityConfirmed: boolean;
-            /** @description Qırmızı bayraq */
+            /** @description Dərəcə: true — Qırmızı, false — Sadə (dispetçerin son qərarı). Bal / prioritet yoxdur */
             redFlag: boolean;
+            /** @description Triajın təklifi (dəyişmir) */
+            suggestedRedFlag: boolean;
+            /** @description Dispetçer dərəcəni təsdiqləyib və ya dəyişib */
+            levelConfirmed: boolean;
             /** @description Qırmızı bayrağın səbəbi */
             triageFlags: string[];
             /** @description Triajın izahı */
@@ -3640,7 +3587,7 @@ export interface components {
             provider: components["schemas"]["Provider"];
             service: components["schemas"]["ServiceType"];
             doctor: components["schemas"]["DoctorRequest"] | null;
-            /** @description Tətbiqdə: vətəndaşın istəyi; hosp-selected-dən sonra: seçilmiş xəstəxana */
+            /** @description Dövlət təcili yardımı: null, həkim icazə istəyəndə dispetçer seçir (hosp-selected). Özəl xidmət: vətəndaşın seçdiyi klinika */
             hospitalId: string | null;
             ambulanceId: string | null;
             /** @description dəqiqə */
@@ -3658,7 +3605,6 @@ export interface components {
             messages: components["schemas"]["CallMessage"][];
             notes: components["schemas"]["CallNote"][];
             familyReplies: components["schemas"]["FamilyReply"][];
-            rating: components["schemas"]["Rating"] | null;
         };
         /** @description Zəng edən nömrə tətbiqdə qeydiyyatlıdırsa. */
         RegisteredCaller: {
@@ -3698,9 +3644,9 @@ export interface components {
          *       "direction": "out",
          *       "state": "ended",
          *       "dispatcherId": "d-1",
-         *       "at": "2026-12-03T16:26:24.695Z",
-         *       "answeredAt": "2026-12-03T16:26:30.695Z",
-         *       "endedAt": "2026-12-03T16:27:28.695Z",
+         *       "at": "2026-12-10T20:23:09.694Z",
+         *       "answeredAt": "2026-12-10T20:23:15.694Z",
+         *       "endedAt": "2026-12-10T20:24:13.694Z",
          *       "waitSeconds": 0,
          *       "seconds": 64,
          *       "callId": "sos-415",
@@ -3804,7 +3750,7 @@ export interface components {
          *         0,
          *         1
          *       ],
-         *       "start": "2026-10-04",
+         *       "start": "2026-10-12",
          *       "end": null
          *     }
          */
@@ -3835,7 +3781,7 @@ export interface components {
          * @example {
          *       "id": "in-seed-100",
          *       "medId": "med-3",
-         *       "date": "2026-11-29",
+         *       "date": "2026-12-07",
          *       "time": "21:00",
          *       "status": "skipped"
          *     }
@@ -3860,7 +3806,7 @@ export interface components {
          *       "params": {
          *         "name": "Amoksisillin"
          *       },
-         *       "at": "2026-12-03T15:13:24.692Z",
+         *       "at": "2026-12-10T19:10:09.691Z",
          *       "read": false
          *     }
          */
@@ -3880,11 +3826,11 @@ export interface components {
         /**
          * @description Admin jurnalı (dəyişdirilmir, silinmir).
          * @example {
-         *       "id": "au-mx7sah893es8",
-         *       "at": "2026-12-03T16:43:28.569Z",
+         *       "id": "au-mxi0twjfrixm",
+         *       "at": "2026-12-10T20:40:13.563Z",
          *       "actor": "Səadət Kərimli",
          *       "action": "Yeni çağırış növü",
-         *       "target": "Suda boğulma (qırmızı, prioritet 5, vətəndaş tətbiqində)"
+         *       "target": "Suda boğulma (qırmızı, vətəndaş tətbiqində)"
          *     }
          */
         AuditEntry: {
@@ -3937,9 +3883,9 @@ export interface components {
         };
         /**
          * @example {
-         *       "requestId": "sima-mx7safuodh38",
-         *       "qr": "https://sima.az/auth?request=sima-mx7safuodh38",
-         *       "deepLink": "sima://auth?request=sima-mx7safuodh38",
+         *       "requestId": "sima-mxi0tv5zzfph",
+         *       "qr": "https://sima.az/auth?request=sima-mxi0tv5zzfph",
+         *       "deepLink": "sima://auth?request=sima-mxi0tv5zzfph",
          *       "expiresIn": 120
          *     }
          */
@@ -3955,7 +3901,7 @@ export interface components {
         /**
          * @description Reyestrdən/SİMA-dan gələn şəxsiyyət (qeydiyyat üçün).
          * @example {
-         *       "token": "idv-mx7safq8hh15",
+         *       "token": "idv-mxi0tv1jm6oe",
          *       "method": "id",
          *       "name": "Nigar Həsənova",
          *       "birthDate": "14.03.1995",
@@ -3992,7 +3938,7 @@ export interface components {
          * @description İşçi hesabı yaradılanda və ya şifrə sıfırlananda. Şifrə yalnız bu cavabda bir dəfə qaytarılır.
          * @example {
          *       "member": {
-         *         "id": "d-mx7saiclx8cp",
+         *         "id": "d-mxi0txnksmkj",
          *         "role": "dispatcher",
          *         "rank": "dispatcher",
          *         "desk": "phone",
@@ -4004,10 +3950,10 @@ export interface components {
          *         "presence": "offline",
          *         "mustChangePassword": true,
          *         "lastLoginAt": null,
-         *         "createdAt": "2026-12-03T16:43:30.022Z",
+         *         "createdAt": "2026-12-10T20:40:15.008Z",
          *         "managerName": "Səadət Kərimli"
          *       },
-         *       "tempPassword": "Tmp-4632"
+         *       "tempPassword": "Tmp-7929"
          *     }
          */
         CredentialsResponse: {
@@ -4132,8 +4078,13 @@ export interface components {
         AmbulanceUpdateRequest: {
             status: components["schemas"]["AmbulanceStatus"];
         };
-        /** @description Yalnız dəyişən sahələr. Reyestr sahələrini (name, age, birthDate, idPhoto, verified, idCard) server nəzərə almamalıdır. */
+        /** @description Yalnız dəyişən sahələr. `age` göndərilmir (server hesablayır). Şəxsiyyəti təsdiqlənmiş hesabda reyestr sahələrini (name, birthDate, idPhoto, verified, idCard) server nəzərə almamalıdır. */
         ProfileUpdateRequest: {
+            /**
+             * @description dd.MM.yyyy — yalnız təsdiqlənməmiş hesabda; gələcək tarix və ya 120 yaşdan çox → 400
+             * @example 14.03.1995
+             */
+            birthDate?: string | null;
             phone?: string;
             photo?: string | null;
             blood?: string;
@@ -4182,6 +4133,8 @@ export interface components {
             age?: number | null;
             gender?: components["schemas"]["Gender"] | null;
             relation: components["schemas"]["Relation"];
+            /** @description İstəyə bağlı: mənzil, mərtəbə, giriş və ya bildiyi ünvan (maks. 300) */
+            addressNote?: string | null;
         };
         /**
          * @description Vətəndaş SOS göndərir. Server: id, protocol, triaj, ən yaxın ekipaj, tibbi məlumat (profildən).
@@ -4189,7 +4142,7 @@ export interface components {
          *       "symptomId": "chest",
          *       "provider": "government",
          *       "service": "ambulance",
-         *       "hospitalId": "gov-1",
+         *       "hospitalId": null,
          *       "doctor": null,
          *       "note": "Nəfəs almaqda çətinlik var",
          *       "voice": null,
@@ -4208,7 +4161,7 @@ export interface components {
             symptomId: string;
             provider: components["schemas"]["Provider"];
             service: components["schemas"]["ServiceType"];
-            /** @description Vətəndaşın istədiyi xəstəxana */
+            /** @description Yalnız özəl xidmətdə (klinika). Dövlət təcili yardımında server nəzərə almır */
             hospitalId?: string | null;
             /** @description service = doctor */
             doctor?: components["schemas"]["DoctorRequest"] | null;
@@ -4326,10 +4279,12 @@ export interface components {
             ambulanceId?: string;
             provider?: components["schemas"]["Provider"];
             service?: components["schemas"]["ServiceType"];
-            severity?: number;
-            /** @description severity dəyişəndə məcburi */
-            severityReason?: string;
-            confirmSeverity?: boolean;
+            /** @description Dərəcəni dəyiş: true — Qırmızı, false — Sadə */
+            redFlag?: boolean;
+            /** @description redFlag dəyişəndə məcburi (yoxsa 400) */
+            levelReason?: string;
+            /** @description Təklif olunan dərəcəni təsdiqlə */
+            confirmLevel?: boolean;
             location?: components["schemas"]["LocationPatch"];
             details?: components["schemas"]["DetailsPatch"];
             /** @description "Ekipaj gözləyir" siyahısına əlavə et / çıxar */
@@ -4355,11 +4310,6 @@ export interface components {
             memberId: string;
             reply: string;
         };
-        RatingRequest: {
-            /** @description 1–5 */
-            stars: number;
-            comment?: string;
-        };
         HoldRequest: {
             held: boolean;
         };
@@ -4383,7 +4333,6 @@ export interface components {
          * @example {
          *       "label": "Suda boğulma",
          *       "redFlag": true,
-         *       "priority": 5,
          *       "citizen": true
          *     }
          */
@@ -4392,8 +4341,6 @@ export interface components {
             label: string;
             /** @description Qırmızı / Sadə */
             redFlag: boolean;
-            /** @description 1–5; verilməsə qırmızıda 5, sadədə 3 */
-            priority?: number | null;
             /** @description Vətəndaş tətbiqində göstər (verilməsə false; müdir ekranında default true) */
             citizen?: boolean;
         };
@@ -4401,7 +4348,6 @@ export interface components {
          * @description Dəyişən sahələr. Sabit növün adı dəyişmir (400), "other" söndürülmür və vətəndaş tətbiqindən çıxarılmır (400).
          * @example {
          *       "redFlag": true,
-         *       "priority": 5,
          *       "citizen": false
          *     }
          */
@@ -4409,8 +4355,6 @@ export interface components {
             /** @description Yalnız müdirin əlavə etdiyi növdə */
             label?: string;
             redFlag?: boolean;
-            /** @description 1–5 */
-            priority?: number;
             active?: boolean;
             /** @description Vətəndaş tətbiqində göstər */
             citizen?: boolean;

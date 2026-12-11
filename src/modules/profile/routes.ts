@@ -8,8 +8,10 @@ import { parse } from '../../lib/validate.js';
 import { createProfileService } from './service.js';
 
 const text = (max: number) => z.string().max(max).optional();
-// Other fields the frontend sends back (name, age, birthDate, idCard…) are dropped by z.object and ignored.
+// Other fields the frontend sends back (name, age, idCard…) are dropped by z.object and ignored.
+// birthDate is used only by an unverified account (the service ignores it once the identity is verified).
 const ProfileUpdateRequest = z.object({
+  birthDate: z.string().max(20).nullish(),
   photo: z.string().max(2_000_000).nullish(),
   phone: text(30),
   blood: text(20),

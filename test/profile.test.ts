@@ -53,6 +53,36 @@ describe('PATCH /profile', () => {
     const svg = await t.api('PATCH', '/profile', { photo: 'data:image/svg+xml;base64,PHN2Zz4=' }, citizen);
     expect(svg.json().message).toBe('Şəkil JPEG, PNG və ya WebP formatında, 1 MB-dan kiçik olmalıdır.');
   });
+
+  it('an unverified account sets its own birth date; the age follows it', async () => {
+    // Sign-up always verifies the identity today, so the unverified account is made in the database.
+    await t.app.ctx.db.profile.update({ where: { userId: 'u-1' }, data: { verifiedVia: null, verifiedAt: null, birthDate: null } });
+    const empty = (await t.api('GET', '/profile', undefined, citizen)).json();
+    expect(empty).toMatchObject({ verified: null, birthDate: null, age: null });
+
+    const set = await t.api('PATCH', '/profile', { birthDate: '02.11.1988', age: 5 }, citizen);
+    expect(set.json()).toMatchObject({ birthDate: '02.11.1988', age: ageFrom('02.11.1988') });
+    for (const bad of ['31.02.1990', '01.01.2999', '01.01.1850', '1990-01-01']) {
+      const res = await t.api('PATCH', '/profile', { birthDate: bad }, citizen);
+      expect([bad, res.statusCode, res.json().message]).toEqual([bad, 400, 'Doğum tarixi düzgün deyil.']);
+    }
+    expect((await t.api('PATCH', '/profile', { birthDate: '' }, citizen)).json()).toMatchObject({ birthDate: null, age: null });
+  });
+});
+
+describe('ageFrom', () => {
+  it('counts whole years and refuses impossible dates', () => {
+    const today = new Date(2026, 11, 11);
+    expect(ageFrom('11.12.1996', today)).toBe(30);
+    expect(ageFrom('12.12.1996', today)).toBe(29);
+    expect(ageFrom('11.12.2026', today)).toBe(0);
+    expect(ageFrom('12.12.2026', today)).toBeNull();
+    expect(ageFrom('29.02.2023', today)).toBeNull();
+    expect(ageFrom('11.12.1906', today)).toBe(120);
+    expect(ageFrom('10.12.1906', today)).toBe(120);
+    expect(ageFrom('11.12.1905', today)).toBeNull();
+    expect(ageFrom(null, today)).toBeNull();
+  });
 });
 
 describe('POST /profile/records', () => {

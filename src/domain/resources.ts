@@ -57,7 +57,6 @@ export function toReason(row: Reason) {
     id: row.id,
     label: row.label,
     icon: row.icon,
-    priority: row.priority,
     redFlag: row.redFlag,
     active: row.active,
     builtIn: row.builtIn,

@@ -10,13 +10,11 @@ import { createReasonService } from './service.js';
 const ReasonCreateRequest = z.object({
   label: z.string().max(200),
   redFlag: z.boolean(),
-  priority: z.number().finite().nullish(),
   citizen: z.boolean().optional(),
 });
 const ReasonUpdateRequest = z.object({
   label: z.string().max(200).optional(),
   redFlag: z.boolean().optional(),
-  priority: z.number().finite().optional(),
   active: z.boolean().optional(),
   citizen: z.boolean().optional(),
 });

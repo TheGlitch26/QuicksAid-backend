@@ -26,7 +26,7 @@ import {
 import { familyView, reachesFamily } from '../../domain/familyCall.js';
 import { DEFAULT_ORIGIN, distanceKm, etaMinutes, inServiceArea, type LatLng } from '../../domain/geo.js';
 import { districtOf, findService, OTHER_REASON_ID, SEVERE_SYMPTOMS, type Provider, type ServiceType } from '../../domain/reference.js';
-import { calculateSeverity, rulesFromReasons } from '../../domain/triage.js';
+import { assessLevel, levelLabel, rulesFromReasons } from '../../domain/triage.js';
 import { activeCallsByUnit } from '../../domain/units.js';
 import { applyPendingDesk } from '../../domain/workload.js';
 import type { Ambulance, Hospital, NotificationType, Reason } from '../../generated/prisma/client.js';
@@ -71,7 +71,7 @@ export interface CitizenCallInput {
   voice?: Voice | null | undefined;
   shareMedical?: boolean | undefined;
   location?: { label?: string | undefined; lat?: number | null | undefined; lng?: number | null | undefined; address?: Partial<Address> | undefined } | null | undefined;
-  forOther?: { name?: string | undefined; age?: number | string | null | undefined; gender?: 'male' | 'female' | '' | null | undefined; relation?: string | undefined } | null | undefined;
+  forOther?: { name?: string | undefined; age?: number | string | null | undefined; gender?: 'male' | 'female' | '' | null | undefined; relation?: string | undefined; addressNote?: string | null | undefined } | null | undefined;
 }
 
 export interface PhoneCallInput {
@@ -96,9 +96,9 @@ export interface CallPatch {
   service?: ServiceType | undefined;
   hospitalId?: string | undefined;
   ambulanceId?: string | undefined;
-  severity?: number | undefined;
-  severityReason?: string | undefined;
-  confirmSeverity?: boolean | undefined;
+  redFlag?: boolean | undefined;
+  levelReason?: string | undefined;
+  confirmLevel?: boolean | undefined;
 }
 
 type Params = Record<string, string | number>;
@@ -289,16 +289,18 @@ export function createCallService({ db, events }: AppContext) {
     const point = pointOf(input.location);
     const hospitals = await db.hospital.findMany({ where: { active: true } });
     const origin = point ?? DEFAULT_ORIGIN;
+    // Government: the citizen does not pick a hospital; the dispatcher picks it when the doctor asks (hosp-selected).
+    // Private: the chosen clinic sends the crew, so it stays (else the nearest active clinic).
+    const clinics = hospitals.filter((item) => item.type === input.provider);
     const hospital =
-      hospitals.find((item) => item.id === input.hospitalId) ??
-      hospitals.filter((item) => item.type === input.provider).sort((a, b) => distanceKm(a, origin) - distanceKm(b, origin))[0] ??
-      null;
+      input.provider === 'government'
+        ? null
+        : (clinics.find((item) => item.id === input.hospitalId) ?? clinics.sort((a, b) => distanceKm(a, origin) - distanceKm(b, origin))[0] ?? null);
     const conditions = input.medical?.conditions ?? '';
-    const triage = calculateSeverity(input.reason.id, conditions, input.note, rulesFromReasons(input.reasons));
-    // Non-urgent services (home doctor, transport) come in at a low priority unless the complaint is serious.
+    // The level is only Qırmızı / Sadə; a serious complaint comes in red even for a non-urgent service.
+    const triage = assessLevel(input.reason.id, input.note, rulesFromReasons(input.reasons));
     const severe = SEVERE_SYMPTOMS.includes(input.reason.id) || input.reason.redFlag;
     const mismatch = !service.urgent && severe;
-    const severity = service.urgent || severe ? triage.score : 2;
     const unit = await pickUnit(input.provider, service.id, point);
     const doctor = service.id === 'doctor' ? input.doctor : null;
     const wanted = doctor ? ` İstənilən həkim: ${SPECIALTIES[doctor.specialty] ?? doctor.specialty} (${doctor.patientType === 'child' ? 'uşaq' : 'böyük'} üçün).` : '';
@@ -329,12 +331,11 @@ export function createCallService({ db, events }: AppContext) {
       forOther: null,
       symptomId: input.reason.id,
       symptom: input.reason.label,
-      severity,
-      suggestedSeverity: severity,
-      severityConfirmed: false,
       redFlag: triage.redFlag,
+      suggestedRedFlag: triage.redFlag,
+      levelConfirmed: false,
       triageFlags: triage.flags,
-      reason: `${input.reason.label}${conditions ? ` + ${conditions}` : ''}${triage.hasRisk ? ' (risk faktoru)' : ''} · nümunə triage qaydası`,
+      reason: `${input.reason.label}${conditions ? ` + ${conditions}` : ''} · nümunə triaj qaydası`,
       summary: `${service.label}: ${input.reason.label}.${wanted}${mismatch ? ' Şikayət təcili ola bilər: ambulans göndərməyi nəzərdən keçirin.' : ''}`,
       condition: input.medical ? conditions || CALL_WORDS.noConditions : CALL_WORDS.notShared,
       location: input.location.label,
@@ -362,7 +363,6 @@ export function createCallService({ db, events }: AppContext) {
       messages: input.note ? [{ id: newId('cm'), from: 'user', text: input.note, voice: null, at }] : [],
       notes: [],
       familyReplies: [],
-      rating: null,
       ...input.extra,
     };
   }
@@ -382,7 +382,7 @@ export function createCallService({ db, events }: AppContext) {
     const reasons = await db.reason.findMany();
     const reason = reasonFor(reasons, input.symptomId) ?? reasonFor(reasons, OTHER_REASON_ID)!;
     const other = input.forOther
-      ? { name: cleanText(input.forOther.name) || CALL_WORDS.unknownPerson, age: toAge(input.forOther.age), gender: toGender(input.forOther.gender), relation: input.forOther.relation || 'other' }
+      ? { name: cleanText(input.forOther.name) || CALL_WORDS.unknownPerson, age: toAge(input.forOther.age), gender: toGender(input.forOther.gender), relation: input.forOther.relation || 'other', addressNote: cleanText(input.forOther.addressNote ?? '').slice(0, 300) || null }
       : null;
     const loc = input.location;
     const location =
@@ -419,11 +419,13 @@ export function createCallService({ db, events }: AppContext) {
       medical,
       dispatcher: null,
       extra: other
-        ? { forOther: { relation: other.relation }, callerName: profile.name, callerPhone: user.phone, address }
+        ? { forOther: { relation: other.relation, addressNote: other.addressNote }, callerName: profile.name, callerPhone: user.phone, address }
         : { address },
     });
     const draft = new Draft(call, profile.name, await hospitalMap());
-    draft.notifyCitizen('sos', NOTE.callSent.title, NOTE.callSent.body, { service: findService(call.provider, call.service)?.label ?? '', hospital: draft.hospitalShort(call.hospitalId) });
+    const clinic = call.hospitalId ? draft.hospitalShort(call.hospitalId) : '';
+    const serviceLabel = findService(call.provider, call.service)?.label ?? '';
+    draft.notifyCitizen('sos', NOTE.callSent.title, clinic ? NOTE.callSent.body : NOTE.callSent.bodyNoHospital, { service: serviceLabel, ...(clinic ? { hospital: clinic } : {}) });
     draft.familyState = 'pending';
     return forCitizen(await insert(call, draft));
   }
@@ -596,21 +598,21 @@ export function createCallService({ db, events }: AppContext) {
         draft.event('assigned', EVENT_TEXT.assigned, { unit: ambulance.id });
       }
 
-      // Priority: the system only suggests; the dispatcher confirms it, or changes it with a reason.
-      if (patch.severity != null && patch.severity !== before.severity) {
-        const reason = cleanText(patch.severityReason);
-        if (!reason) throw badRequest(T.severityReasonRequired, 'severity_reason_required');
-        call.severity = patch.severity;
-        call.severityConfirmed = true;
-        draft.event('priority', EVENT_TEXT.priorityChanged, { from: before.severity, to: patch.severity, reason });
-      } else if (patch.confirmSeverity && !before.severityConfirmed) {
-        call.severityConfirmed = true;
-        draft.event('priority', EVENT_TEXT.priorityConfirmed, { n: call.severity });
+      // Level (Qırmızı / Sadə): the system only suggests; the dispatcher confirms it, or changes it with a reason.
+      if (patch.redFlag != null && patch.redFlag !== before.redFlag) {
+        const reason = cleanText(patch.levelReason);
+        if (!reason) throw badRequest(T.levelReasonRequired, 'level_reason_required');
+        call.redFlag = patch.redFlag;
+        call.levelConfirmed = true;
+        draft.event('level', EVENT_TEXT.levelChanged, { from: levelLabel(before.redFlag), to: levelLabel(call.redFlag), reason });
+      } else if (patch.confirmLevel && !before.levelConfirmed) {
+        call.levelConfirmed = true;
+        draft.event('level', EVENT_TEXT.levelConfirmed, { level: levelLabel(call.redFlag) });
       }
-      // Sending a crew counts as accepting the suggested priority.
-      if (patch.status === 'on-way' && !call.severityConfirmed) {
-        call.severityConfirmed = true;
-        draft.event('priority', EVENT_TEXT.priorityConfirmed, { n: call.severity });
+      // Sending a crew counts as accepting the suggested level.
+      if (patch.status === 'on-way' && !call.levelConfirmed) {
+        call.levelConfirmed = true;
+        draft.event('level', EVENT_TEXT.levelConfirmed, { level: levelLabel(call.redFlag) });
       }
 
       // The dispatcher refuses hospitalisation: the crew helps on the spot and closes the call itself.
@@ -726,15 +728,6 @@ export function createCallService({ db, events }: AppContext) {
     return owner.userId === actor.id ? forCitizen(call) : forFamily(call);
   }
 
-  /** POST /calls/:id/rating — the citizen rates their call. */
-  async function rate(userId: string, id: string, input: { stars: number; comment?: string | undefined }) {
-    const call = await change(id, '', (draft) => {
-      if (draft.call.userId !== userId) throw notFound(T.callNotFound, 'call_not_found');
-      draft.call.rating = { stars: input.stars, comment: cleanText(input.comment), at: nowIso() };
-    });
-    return forCitizen(call);
-  }
-
   /** POST /registry/lookup — the phone desk looks a patient up by FIN. */
   async function lookup(rawFin: string) {
     const fin = normalizeFin(rawFin);
@@ -753,7 +746,7 @@ export function createCallService({ db, events }: AppContext) {
     };
   }
 
-  return { listForStaff, listMine, createForCitizen, createFromPhone, accept, transfer, update, cancel, message, addNote, familyReply, rate, lookup };
+  return { listForStaff, listMine, createForCitizen, createFromPhone, accept, transfer, update, cancel, message, addNote, familyReply, lookup };
 }
 
 /** The optional parts of an address, trimmed; only the ones that were sent. */

@@ -41,7 +41,8 @@ describe('lists', () => {
     await t.api('POST', '/calls/sos-352/notes', { text: 'Daxili qeyd' }, manager);
     const mine = await get('/calls/mine', nigar);
     expect(mine.map((call: { id: string }) => call.id)).toEqual(['sos-352', 'sos-301']);
-    expect(mine[0]).toMatchObject({ status: 'closed', outcome: 'done', notes: [], rating: { stars: 5 } });
+    expect(mine[0]).toMatchObject({ status: 'closed', outcome: 'done', notes: [] });
+    expect(mine[0]).not.toHaveProperty('rating');
   });
 
   it('crews on a call are busy for staff (activeCall)', async () => {
@@ -58,10 +59,10 @@ describe('citizen SOS', () => {
     const call = await sos({ note: 'Huşunu itirdi' });
     expect(call).toMatchObject({
       source: 'app', status: 'pending', protocol: '260070418', userId: 'u-1', dispatcherId: null, name: 'Nigar Həsənova', phone: '+994 50 555 12 34',
-      symptom: 'Sinə ağrısı', severity: 5, suggestedSeverity: 5, severityConfirmed: false, redFlag: true, triageFlags: ['huşunu itir'],
+      symptom: 'Sinə ağrısı', redFlag: true, suggestedRedFlag: true, levelConfirmed: false, triageFlags: ['symptom', 'huşunu itir'],
       condition: 'Miqren', location: HERE.label, lat: HERE.lat, lng: HERE.lng, provider: 'government', service: 'ambulance',
-      hospitalId: expect.stringMatching(/^gov-/), notes: [], forOther: null,
-      summary: 'Ambulans: Sinə ağrısı.',
+      hospitalId: null, notes: [], forOther: null, // government: the dispatcher picks the hospital later
+      summary: 'Ambulans: Sinə ağrısı.', reason: 'Sinə ağrısı + Miqren · nümunə triaj qaydası',
     });
     expect(call.id).toMatch(/^sos-/);
     expect(call.photo).toMatch(/^data:image/);
@@ -71,30 +72,51 @@ describe('citizen SOS', () => {
     // Not a busy crew (TTY-21/22/23 are on calls), and an ETA from its distance.
     expect(['TTY-02', 'TTY-07', 'TTY-24']).toContain(call.ambulanceId);
     expect(call.eta).toBeGreaterThanOrEqual(3);
-    expect((await notes(nigar))[0]).toMatchObject({ type: 'sos', title: 'Çağırış göndərildi', body: '{service}, {hospital}.', params: { service: 'Ambulans' } });
+    expect((await notes(nigar))[0]).toMatchObject({ type: 'sos', title: 'Çağırış göndərildi', body: '{service}.', params: { service: 'Ambulans' } });
     expect(events.some((m) => m.channel === 'calls' && m.type === 'call.upserted')).toBe(true);
     expect((await get('/calls', fərida)).some((item: { id: string }) => item.id === call.id)).toBe(true);
     expect((await get('/calls', orxan)).some((item: { id: string }) => item.id === call.id)).toBe(false);
   });
 
-  it('without medical sharing: no card, "Paylaşılmır", triage without conditions', async () => {
+  it('without medical sharing: no card, "Paylaşılmır"; a plain type is Sadə', async () => {
     const call = await sos({ symptomId: 'burn', shareMedical: false, location: null });
-    expect(call).toMatchObject({ medical: null, condition: 'Paylaşılmır', severity: 3, location: 'Məkan paylaşılmır', lat: null, eta: null });
+    expect(call).toMatchObject({ medical: null, condition: 'Paylaşılmır', redFlag: false, suggestedRedFlag: false, triageFlags: [], location: 'Məkan paylaşılmır', lat: null, eta: null });
   });
 
-  it('a non-urgent service gets a low priority, but a serious complaint warns the dispatcher', async () => {
+  it('medical conditions no longer raise the level; a danger word in the note does', async () => {
+    // Nigar's card has "Miqren"; under the old rules a risk condition added a point.
+    expect(await sos({ symptomId: 'pressure' })).toMatchObject({ redFlag: false, reason: 'Arterial təzyiq + Miqren · nümunə triaj qaydası' });
+    expect(await sos({ symptomId: 'pressure', note: 'Cavab vermir' })).toMatchObject({ redFlag: true, triageFlags: ['cavab vermir'] });
+  });
+
+  it('a red type follows the manager\'s catalogue', async () => {
+    await t.api('PATCH', '/reasons/burn', { redFlag: true }, manager);
+    expect(await sos({ symptomId: 'burn' })).toMatchObject({ redFlag: true, triageFlags: ['symptom'] });
+  });
+
+  it('private: the chosen clinic stays, else the nearest active one; a government hospitalId is ignored', async () => {
+    expect((await sos({ provider: 'private', hospitalId: 'private-4' })).hospitalId).toBe('private-4');
+    expect((await sos({ provider: 'private' })).hospitalId).toMatch(/^private-/);
+    expect((await sos({ provider: 'private', hospitalId: 'gov-1' })).hospitalId).toMatch(/^private-/);
+    expect((await sos({ hospitalId: 'gov-1' })).hospitalId).toBeNull();
+    const clinic = await sos({ provider: 'private', hospitalId: 'private-4' });
+    expect((await notes(nigar))[0]).toMatchObject({ body: '{service}, {hospital}.', params: { service: expect.any(String), hospital: 'German Hospital' } });
+    expect(clinic.provider).toBe('private');
+  });
+
+  it('a non-urgent service with a serious complaint comes in red and warns the dispatcher', async () => {
     const doctor = { patientType: 'child', specialty: 'pediatrician' };
     const mild = await sos({ provider: 'private', service: 'doctor', doctor, symptomId: 'fever' });
-    expect(mild).toMatchObject({ severity: 2, service: 'doctor', doctor, summary: 'Evə həkim çağırışı: Temperatur. İstənilən həkim: Pediatr (uşaq üçün).' });
+    expect(mild).toMatchObject({ redFlag: false, service: 'doctor', doctor, summary: 'Evə həkim çağırışı: Temperatur. İstənilən həkim: Pediatr (uşaq üçün).' });
     expect(mild.ambulanceId).toMatch(/^HK-/);
     const serious = await sos({ provider: 'private', service: 'doctor', doctor, symptomId: 'chest' });
-    expect(serious.severity).toBe(5);
+    expect(serious.redFlag).toBe(true);
     expect(serious.summary).toContain('Şikayət təcili ola bilər: ambulans göndərməyi nəzərdən keçirin.');
   });
 
   it('for someone else: their name and age, the citizen as caller, no medical data or photo', async () => {
-    const call = await sos({ forOther: { name: '', age: '70', gender: 'male', relation: 'neighbor' } });
-    expect(call).toMatchObject({ name: 'Naməlum şəxs', age: 70, gender: 'male', forOther: { relation: 'neighbor' }, callerName: 'Nigar Həsənova', callerPhone: '+994 50 555 12 34', medical: null, photo: null, condition: 'Paylaşılmır' });
+    const call = await sos({ forOther: { name: '', age: '70', gender: 'male', relation: 'neighbor', addressNote: '  3-cü giriş, 5-ci mərtəbə ' } });
+    expect(call).toMatchObject({ name: 'Naməlum şəxs', age: 70, gender: 'male', forOther: { relation: 'neighbor', addressNote: '3-cü giriş, 5-ci mərtəbə' }, callerName: 'Nigar Həsənova', callerPhone: '+994 50 555 12 34', medical: null, photo: null, condition: 'Paylaşılmır' });
   });
 
   it('cancel: only the owner, only before the crew arrives', async () => {
@@ -118,11 +140,15 @@ describe('citizen SOS', () => {
     expect((await t.api('POST', '/calls/ph-0415/messages', { text: 'x' }, nigar)).statusCode).toBe(404);
   });
 
-  it('rating: the owner, 1–5 stars', async () => {
-    expect((await t.api('POST', '/calls/sos-301/rating', { stars: 6 }, nigar)).statusCode).toBe(400);
-    const res = await t.api('POST', '/calls/sos-301/rating', { stars: 3, comment: ' Gec gəldi ' }, nigar);
-    expect(res.json().rating).toEqual({ stars: 3, comment: 'Gec gəldi', at: expect.any(String) });
-    expect((await t.api('POST', '/calls/sos-409/rating', { stars: 3 }, nigar)).statusCode).toBe(404);
+  it('the address note is optional and cut to 300 characters', async () => {
+    const empty = await sos({ forOther: { relation: 'passerby', addressNote: '   ' } });
+    expect(empty.forOther).toEqual({ relation: 'passerby', addressNote: null });
+    const long = await sos({ forOther: { relation: 'other', addressNote: 'a'.repeat(400) } });
+    expect(long.forOther.addressNote).toHaveLength(300);
+  });
+
+  it('rating is gone', async () => {
+    expect((await t.api('POST', '/calls/sos-301/rating', { stars: 3 }, nigar)).statusCode).toBe(404);
   });
 });
 
@@ -149,10 +175,11 @@ describe('dispatcher steps', () => {
       expect(res.statusCode, res.body).toBe(200);
       return res.json();
     };
-    // "Send the crew" on a waiting call: accepted first, priority confirmed.
+    // "Send the crew" on a waiting call: accepted first, level confirmed.
     let now = await step({ status: 'on-way' });
-    expect(now).toMatchObject({ status: 'on-way', dispatcherId: 'd-1', severityConfirmed: true });
-    expect(now.events.map((e: { type: string }) => e.type)).toEqual(['created', 'priority', 'accepted', 'on-way']);
+    expect(now).toMatchObject({ status: 'on-way', dispatcherId: 'd-1', levelConfirmed: true });
+    expect(now.events.map((e: { type: string }) => e.type)).toEqual(['created', 'level', 'accepted', 'on-way']);
+    expect(now.events[1]).toMatchObject({ text: 'Dərəcə təsdiqləndi: {level}', params: { level: 'Qırmızı' } });
     expect((await get('/ambulances', fərida)).find((u: { id: string }) => u.id === call.ambulanceId).activeCall).toMatchObject({ id: call.id });
     now = await step({ status: 'arrived' });
     expect(now.eta).toBeNull();
@@ -203,13 +230,20 @@ describe('dispatcher steps', () => {
     expect(onScene.json().message).toBe('Ekipaj yerindədir: «Həkimə imtina» seçin.');
   });
 
-  it('priority: confirm, or change with a reason', async () => {
-    expect((await patch('sos-417', { severity: 3 })).json().message).toBe('Prioriteti dəyişmək üçün səbəb yazın.');
-    const changed = (await patch('sos-417', { severity: 3, severityReason: 'Huşu yerindədir' })).json();
-    expect(changed).toMatchObject({ severity: 3, suggestedSeverity: 5, severityConfirmed: true });
-    expect(changed.events.at(-1)).toMatchObject({ type: 'priority', params: { from: 5, to: 3, reason: 'Huşu yerindədir' } });
-    const confirmed = (await patch('sos-415', { confirmSeverity: true })).json();
-    expect(confirmed.events.at(-1)).toMatchObject({ type: 'priority', text: 'Prioritet təsdiqləndi: {n}', params: { n: 5 } });
+  it('level: confirm, or change with a reason', async () => {
+    const noReason = await patch('sos-417', { redFlag: false, levelReason: '  ' });
+    expect([noReason.statusCode, noReason.json().message]).toEqual([400, 'Dərəcəni dəyişmək üçün səbəb yazın.']);
+    const changed = (await patch('sos-417', { redFlag: false, levelReason: 'Huşu yerindədir' })).json();
+    expect(changed).toMatchObject({ redFlag: false, suggestedRedFlag: true, levelConfirmed: true });
+    expect(changed.events.at(-1)).toMatchObject({
+      type: 'level', text: 'Dərəcə dəyişdirildi: {from} → {to}. Səbəb: {reason}', params: { from: 'Qırmızı', to: 'Sadə', reason: 'Huşu yerindədir' },
+    });
+    // The same level again is no change (no reason needed, no event).
+    expect((await patch('sos-417', { redFlag: false })).json().events).toHaveLength(changed.events.length);
+    const confirmed = (await patch('sos-415', { confirmLevel: true })).json();
+    expect(confirmed).toMatchObject({ redFlag: true, levelConfirmed: true });
+    expect(confirmed.events.at(-1)).toMatchObject({ type: 'level', text: 'Dərəcə təsdiqləndi: {level}', params: { level: 'Qırmızı' } });
+    expect((await patch('sos-415', { confirmLevel: true })).json().events).toHaveLength(confirmed.events.length);
   });
 
   it('place, details, crew, provider and waiting list', async () => {
@@ -275,7 +309,7 @@ describe('phone desk', () => {
     expect(call).toMatchObject({
       source: 'phone', status: 'accepted', userId: null, dispatcherId: 'd-2', dispatcherName: 'Orxan Quliyev', name: 'Orlova Tamara İvanovna', age: 84, gender: 'female',
       fin: '3KD72PA', birthDate: '06.02.1942', phone: '+994 50 111 22 33', callerPhone: '+994 50 111 22 33', callerName: 'Qızı', condition: 'Telefonla', messages: [], medical: null, photo: null,
-      location: 'Nəsimi rayonu, Nizami küçəsi, bina 45, mərtəbə 2, mənzil 12', severity: 4, // pressure; a phone call has no medical card
+      location: 'Nəsimi rayonu, Nizami küçəsi, bina 45, mərtəbə 2, mənzil 12', redFlag: false, hospitalId: null, // pressure is Sadə; a phone call has no medical card
     });
     expect(call.address).toEqual({ districtId: 'nasimi', street: 'Nizami küçəsi', building: '45', block: '', floor: '2', apt: '12', landmark: 'aptek' });
     expect(call.lat).toBeCloseTo(40.37, 1);

@@ -1,5 +1,6 @@
-// The citizen's medical card (API.md → "Tibbi profil və ailə"). Name, birth date, ID card and ID photo come from
-// the registry and are never changed here; the citizen edits only the medical fields, photo and sharing switches.
+// The citizen's medical card (API.md → "Tibbi profil və ailə"). In a verified account the name, birth date, ID card and
+// ID photo come from the registry and are never changed here; the citizen edits the medical fields, photo and sharing
+// switches. An unverified account may set its own birth date. The age is always computed from the birth date.
 import type { AppContext } from '../../context.js';
 import type { MedicalRecord, Prisma, Profile, User } from '../../generated/prisma/client.js';
 import { BLOOD_GROUPS } from '../../domain/reference.js';
@@ -37,7 +38,7 @@ export function toProfile(profile: Profile, user: Pick<User, 'phone'>, records: 
     name: profile.name,
     age: ageFrom(profile.birthDate),
     birthDate: profile.birthDate,
-    verified: { method: profile.verifiedVia, at: profile.verifiedAt.toISOString() },
+    verified: profile.verifiedVia && profile.verifiedAt ? { method: profile.verifiedVia, at: profile.verifiedAt.toISOString() } : null,
     idCard: profile.serial ? { fin: profile.fin, serial: profile.serial } : null,
     idPhoto: profile.idPhoto,
     photo: profile.photo,
@@ -54,6 +55,7 @@ export function toProfile(profile: Profile, user: Pick<User, 'phone'>, records: 
 }
 
 export interface ProfilePatch {
+  birthDate?: string | null | undefined;
   photo?: string | null | undefined;
   phone?: string | undefined;
   blood?: string | undefined;
@@ -97,13 +99,18 @@ export function createProfileService({ db }: AppContext) {
     return toProfile(profile, user, records);
   }
 
-  /** Registry fields in the request (name, age, birthDate, idCard, …) are ignored, as in the mock. */
+  /** Registry fields in the request (name, age, idCard, …) are ignored, as in the mock; so is birthDate once verified. */
   async function update(userId: string, patch: ProfilePatch) {
-    const { user } = await load(userId);
+    const { profile, user } = await load(userId);
     // The phone number is how the citizen signs in: changing it needs a code sent to the new number (not yet).
     if (patch.phone !== undefined && normalizePhone(patch.phone) !== user.citizenPhone) throw badRequest(T.phoneLocked, 'phone_locked');
 
     const data: Prisma.ProfileUpdateInput = {};
+    if (patch.birthDate !== undefined && !profile.verifiedVia) {
+      const birthDate = patch.birthDate?.trim() || null;
+      if (birthDate && ageFrom(birthDate) === null) throw badRequest(T.invalidBirthDate, 'invalid_birth_date');
+      data.birthDate = birthDate;
+    }
     if (patch.photo !== undefined) data.photo = checkPhoto(patch.photo);
     if (patch.blood !== undefined) data.blood = checkBlood(patch.blood);
     for (const key of ['allergies', 'conditions', 'permanentMedications', 'notes'] as const) {

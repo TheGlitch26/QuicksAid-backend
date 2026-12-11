@@ -128,7 +128,7 @@ Decisions made in phase 4:
 - Emergency contacts hear only about the owner's own SOS for an urgent service (not "for someone else", not a home doctor or transport), matching the frontend's family strip. A closed call stays on their card for an hour. Their map shows the patient only if the owner shares location with that member (`patient: null` otherwise; the contract marks it required, so the frontend should allow null). Without live GPS the crew is drawn at its base, then with the patient, then at the hospital.
 - The phone sheet geocodes the address with the built-in street list (street and house number in the chosen district), else the district centre; the mock used a random point. `phoneCallId` is accepted and linked in phase 6.
 - A dispatcher cannot see or accept a waiting call of the other desk (404). Another dispatcher's call is 403 for changes, messages and notes.
-- Changing the priority requires `severityReason` (API.md), with the dictionary's text "Prioriteti dəyişmək üçün səbəb yazın."; the mock filled in "—".
+- Changing the priority requires `severityReason` (API.md), with the dictionary's text "Prioriteti dəyişmək üçün səbəb yazın."; the mock filled in "—". (Phase 5 replaced the priority with the level.)
 - Transfer: only to an active (not blocked) dispatcher, and only while the call is open. The previous dispatcher's pending desk change can then apply.
 
 ## Remaining work — new route (2026-12-11)
@@ -145,14 +145,20 @@ The frontend moved from v0.20 to **v0.22** after phase 4. Found by comparing `op
 | **Crew tablet `/ekipaj`, new role `crew`** (v0.22) | New login, call visibility and limited PATCH rules (API.md → "Ekipaj planşeti") |
 | Terms checkbox, theme, offline first aid, medication UI | Frontend only, nothing to do |
 
-### Phase 5 — Catch up with frontend v0.22
-- [ ] Regenerate `src/contract/openapi.d.ts` (`npm run contract:types`)
-- [ ] Level instead of priority: migration drops `Reason.priority`, renames the call columns (`suggestedRedFlag`, `levelConfirmed`; existing rows keep their confirmation); `assessLevel` port (red = red type or a danger word in the note; medical conditions no longer count); `reason` text "… · nümunə triaj qaydası"; PATCH `redFlag` + `levelReason` (400 "Dərəcəni dəyişmək üçün səbəb yazın." when missing), `confirmLevel`; `on-way` confirms the level; event `level` with "Dərəcə dəyişdirildi: {from} → {to}. Səbəb: {reason}" / "Dərəcə təsdiqləndi: {level}"; audit target "(qırmızı, vətəndaş tətbiqində)"
-- [ ] Seed: red types updated to the new `triageRules.js` list (adds `chest`, `breath`); the demo calls get the new fields
-- [ ] Remove rating (route, column, seed, tests)
-- [ ] `POST /calls`: government → `hospitalId: null`; private → the chosen clinic or the nearest one; `forOther.addressNote`
-- [ ] Profile: `age` and `birthDate` nullable; `PATCH /profile { birthDate }` only for an unverified account (400 "Doğum tarixi düzgün deyil.")
-- [ ] Tests and the contract check against the new `openapi.yaml`
+### Phase 5 — Catch up with frontend v0.22 ✅
+- [x] Regenerate `src/contract/openapi.d.ts` (`npm run contract:types`)
+- [x] Level instead of priority: migration `phase5_level` drops `Reason.priority` and the call's `severity` columns, adds `suggestedRedFlag` and `levelConfirmed` (existing rows keep their suggestion and confirmation); `assessLevel` port (red = red type or a danger word in the note; medical conditions no longer count); `reason` text "… · nümunə triaj qaydası"; PATCH `redFlag` + `levelReason` (400 "Dərəcəni dəyişmək üçün səbəb yazın."), `confirmLevel`; `on-way` confirms the level; event `level` with "Dərəcə dəyişdirildi: {from} → {to}. Səbəb: {reason}" / "Dərəcə təsdiqləndi: {level}"; audit target "(qırmızı, vətəndaş tətbiqində)"
+- [x] Seed: red types from the new `triageRules.js` list (adds `chest`, `breath`, `heartpain`); the demo calls get the new fields
+- [x] Rating removed (route, column, seed, tests)
+- [x] `POST /calls`: government → `hospitalId: null`; private → the chosen clinic or the nearest one; `forOther.addressNote` (trimmed, cut to 300, empty → null)
+- [x] Profile: `age` and `birthDate` nullable, `verified` null for an unverified account; `PATCH /profile { birthDate }` only for an unverified account (400 "Doğum tarixi düzgün deyil." for an impossible or future date or over 120 years)
+- [x] Tests: 152 in total; contract check: 124 responses match the new `openapi.yaml`
+
+Decisions made in phase 5:
+- **Existing data is migrated, not reset.** Old calls keep the red flag their triage gave at the time (a chest-pain call from before stays Sadə unless a dispatcher changes it). Built-in "Sinə ağrısı" and "Nəfəs darlığı" become red only if a manager never edited them. A second migration (`phase5_level_events`) turns old `priority` timeline events into `level` events: a confirmation gets the new text with the call's level; a manual 1–5 change keeps its old text and numbers, because it has no honest red/plain equivalent.
+- The level change is a change only when `redFlag` differs from the current one; sending the same level needs no reason and adds no event (as in the mock).
+- A private SOS keeps the requested hospital only if it is an active clinic of that provider; otherwise the nearest active one. The "call sent" notification body is "{service}." without a hospital, "{service}, {hospital}." with one.
+- Sign-up still always verifies the identity, so an unverified account cannot be made through the API yet; the columns (`birthDate`, `verifiedVia`, `verifiedAt`) are nullable so that it can, and `PATCH /profile` already follows the contract for it. `age` is computed from `birthDate` everywhere (null when there is none).
 
 ### Phase 6 — Crew tablet (`role: crew`)
 - [ ] Role `crew`: one account per vehicle (a `User` with `login` = unit code and a link to the `Ambulance`), so sessions, password hashing and blocking are reused

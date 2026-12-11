@@ -94,8 +94,8 @@ export const EVENT_TEXT = {
   service: 'Xidmət: {service}',
   hospital: 'Xəstəxana: {hospital}',
   assigned: 'Ekipaj təyin edildi: {unit}',
-  priorityChanged: 'Prioritet dəyişdirildi: {from} → {to}. Səbəb: {reason}',
-  priorityConfirmed: 'Prioritet təsdiqləndi: {n}',
+  levelChanged: 'Dərəcə dəyişdirildi: {from} → {to}. Səbəb: {reason}',
+  levelConfirmed: 'Dərəcə təsdiqləndi: {level}',
   hospDenied: 'Hospitalizasiya icazəsi verilmədi: yerində yardım',
   manualClose: 'Dispetçer əl ilə bağladı. Səbəb: {reason}',
 } as const;

@@ -55,7 +55,7 @@ const PHARMACIES: P[] = [
 
 /**
  * Starting call-type catalogue (triage.js → seedReasons): every symptom and call-sheet reason, "other" last.
- * Priority and red flag come from the triage rules; the citizen's 18 SOS complaints are shown in the app.
+ * The red flag comes from the triage rules; the citizen's 18 SOS complaints are shown in the app.
  */
 export function seedReasonRows() {
   const ordered = [...CALL_REASONS.filter((item) => item.id !== OTHER_REASON_ID), CALL_REASONS.find((item) => item.id === OTHER_REASON_ID)!];
@@ -64,7 +64,6 @@ export function seedReasonRows() {
     label: item.label,
     labelKey: item.label.toLocaleLowerCase('az'),
     icon: item.icon,
-    priority: TRIAGE_RULES.baseScore[item.id] ?? TRIAGE_RULES.defaultScore,
     redFlag: TRIAGE_RULES.redFlags.symptoms.includes(item.id),
     active: true,
     builtIn: true,

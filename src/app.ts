@@ -17,7 +17,7 @@ import { healthRoutes } from './modules/health/routes.js';
 import { apiRoutes } from './routes.js';
 import { consoleSms, type SmsSender } from './services/sms.js';
 
-export const VERSION = '0.5.0';
+export const VERSION = '0.6.0';
 
 export interface AppDeps {
   env: Env;

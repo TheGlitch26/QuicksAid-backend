@@ -93,28 +93,28 @@ model User {
 
 /// Citizen profile. Phase 1 fills the identity part (from the registry); medical fields come in phase 3.
 model Profile {
-  userId               String       @id
-  user                 User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId               String        @id
+  user                 User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   // From the registry, never editable by the citizen (API.md → PATCH /profile)
   name                 String
-  birthDate            String // "dd.MM.yyyy" text, as the contract sends it
+  birthDate            String? // "dd.MM.yyyy" text, as the contract sends it; an unverified account sets it itself
   gender               Gender?
-  fin                  String       @unique // one account per person (409 on a second one)
+  fin                  String        @unique // one account per person (409 on a second one)
   serial               String?
   idPhoto              String?
-  verifiedVia          VerifyMethod
-  verifiedAt           DateTime
+  verifiedVia          VerifyMethod? // null: identity not verified (name and birth date are then the citizen's own)
+  verifiedAt           DateTime?
   // Editable by the citizen
   photo                String?
-  blood                String       @default("")
-  allergies            String       @default("")
-  conditions           String       @default("")
-  permanentMedications String       @default("")
-  notes                String       @default("")
-  shareLocation        Boolean      @default(true)
-  shareMedical         Boolean      @default(true)
-  createdAt            DateTime     @default(now())
-  updatedAt            DateTime     @updatedAt
+  blood                String        @default("")
+  allergies            String        @default("")
+  conditions           String        @default("")
+  permanentMedications String        @default("")
+  notes                String        @default("")
+  shareLocation        Boolean       @default(true)
+  shareMedical         Boolean       @default(true)
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
 }
 
 /// One row per sign-in. The token carries the session id; revoking the row ends the session.
@@ -269,7 +269,6 @@ model Reason {
   label         String
   labelKey      String    @unique // lower-cased label: names are unique regardless of case
   icon          String
-  priority      Int // 1–5, starting triage score
   redFlag       Boolean   @default(false)
   active        Boolean   @default(true)
   builtIn       Boolean   @default(false)
@@ -409,67 +408,65 @@ enum CallSource {
 /// notes and family replies are small lists that are always read and written with the call, so they are JSON.
 /// Every write goes through calls/store.ts: it checks `version`, so two dispatchers never overwrite each other.
 model Call {
-  id                String      @id // "sos-…" (app) or "ph-…" (phone)
-  protocol          String      @unique // "26" + 7 digits, from Counter "protocol"
-  source            CallSource
-  status            String // pending | accepted | on-way | arrived | hosp-request | hosp-selected | transporting | closed
-  outcome           String? // done | hospitalized | refused | doctor-refused (closed only)
-  cancelled         Boolean     @default(false)
-  createdAt         DateTime    @default(now())
-  updatedAt         DateTime    @updatedAt
-  version           Int         @default(0)
+  id               String      @id // "sos-…" (app) or "ph-…" (phone)
+  protocol         String      @unique // "26" + 7 digits, from Counter "protocol"
+  source           CallSource
+  status           String // pending | accepted | on-way | arrived | hosp-request | hosp-selected | transporting | closed
+  outcome          String? // done | hospitalized | refused | doctor-refused (closed only)
+  cancelled        Boolean     @default(false)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+  version          Int         @default(0)
   // People
-  userId            String? // the citizen who sent it (also "for someone else"); null for phone calls
-  user              User?       @relation("CallOwner", fields: [userId], references: [id], onDelete: SetNull)
-  dispatcherId      String?
-  dispatcher        User?       @relation("CallDispatcher", fields: [dispatcherId], references: [id], onDelete: SetNull)
-  dispatcherName    String?
-  name              String // patient
-  age               Int?
-  gender            Gender?
-  birthDate         String? // "dd.MM.yyyy"
-  fin               String?
-  photo             String? // the citizen's ID photo (own SOS only)
-  phone             String
-  callerName        String?
-  callerPhone       String?
-  callerExtra       String?
-  forOther          Json? // { relation }
+  userId           String? // the citizen who sent it (also "for someone else"); null for phone calls
+  user             User?       @relation("CallOwner", fields: [userId], references: [id], onDelete: SetNull)
+  dispatcherId     String?
+  dispatcher       User?       @relation("CallDispatcher", fields: [dispatcherId], references: [id], onDelete: SetNull)
+  dispatcherName   String?
+  name             String // patient
+  age              Int?
+  gender           Gender?
+  birthDate        String? // "dd.MM.yyyy"
+  fin              String?
+  photo            String? // the citizen's ID photo (own SOS only)
+  phone            String
+  callerName       String?
+  callerPhone      String?
+  callerExtra      String?
+  forOther         Json? // { relation, addressNote }
   // Triage
-  symptomId         String
-  symptom           String
-  severity          Int
-  suggestedSeverity Int
-  severityConfirmed Boolean     @default(false)
-  redFlag           Boolean     @default(false)
-  triageFlags       String[]
-  reason            String
-  summary           String
-  condition         String
+  symptomId        String
+  symptom          String
+  redFlag          Boolean     @default(false) // the level: Qırmızı (true) or Sadə, the dispatcher's latest decision
+  suggestedRedFlag Boolean     @default(false) // what the triage suggested
+  levelConfirmed   Boolean     @default(false)
+  triageFlags      String[]
+  reason           String
+  summary          String
+  condition        String
   // Place and crew
-  location          String
-  lat               Float?
-  lng               Float?
-  address           Json?
-  provider          Provider
-  service           ServiceType
-  doctor            Json? // { patientType, specialty }
-  hospitalId        String?
-  ambulanceId       String?
-  eta               Int?
-  waitingCrew       Json?
-  refusal           Json?
-  manualClose       Json?
-  duplicate         Boolean     @default(false)
-  note              String      @default("")
-  voice             Json?
-  medical           Json?
+  location         String
+  lat              Float?
+  lng              Float?
+  address          Json?
+  provider         Provider
+  service          ServiceType
+  doctor           Json? // { patientType, specialty }
+  hospitalId       String?
+  ambulanceId      String?
+  eta              Int?
+  waitingCrew      Json?
+  refusal          Json?
+  manualClose      Json?
+  duplicate        Boolean     @default(false)
+  note             String      @default("")
+  voice            Json?
+  medical          Json?
   // Lists
-  events            Json        @default("[]")
-  messages          Json        @default("[]")
-  notes             Json        @default("[]")
-  familyReplies     Json        @default("[]")
-  rating            Json?
+  events           Json        @default("[]")
+  messages         Json        @default("[]")
+  notes            Json        @default("[]")
+  familyReplies    Json        @default("[]")
 
   @@index([createdAt])
   @@index([status])

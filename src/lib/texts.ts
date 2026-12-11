@@ -68,6 +68,7 @@ export const T = {
   // Profile
   phoneLocked: 'Telefon nömrəsi hesabın girişidir və burada dəyişdirilmir.', // NEW
   invalidBlood: 'Qan qrupunu siyahıdan seçin.', // NEW
+  invalidBirthDate: 'Doğum tarixi düzgün deyil.',
   invalidPhoto: 'Şəkil JPEG, PNG və ya WebP formatında, 1 MB-dan kiçik olmalıdır.', // NEW
   recordsHospitalOnly: 'Tibbi qeydləri yalnız xəstəxana əlavə edir.', // NEW
 
@@ -110,7 +111,7 @@ export const T = {
   refusalCrewOnScene: 'Ekipaj yerindədir: «Həkimə imtina» seçin.',
   refusalByRequired: 'Çağırışı ləğv edən şəxsi yazın.',
   manualReasonRequired: 'Əl ilə bağlamanın səbəbini yazın.',
-  severityReasonRequired: 'Prioriteti dəyişmək üçün səbəb yazın.',
+  levelReasonRequired: 'Dərəcəni dəyişmək üçün səbəb yazın.',
   outsideServiceArea: 'Ünvan xidmət ərazisindən kənardadır.',
   emptyMessage: 'Mesaj boşdur.',
   emptyNote: 'Qeyd boşdur.',
@@ -137,7 +138,8 @@ export const NOTE = {
   medicationDue: { title: 'Dərman vaxtıdır', body: '{name}, {dose}, {meal}. Saat {time}.' },
   courseEnds: { title: 'Müalicə bitir', body: 'Sabah {name} müalicəsinin son günüdür. Həkim uzadıbsa, Dərmanlar bölməsindən müddəti uzadın.' },
   // Calls (mockApi.js). The status notifications use domain/callStatus.ts → STATE_LABELS / CITIZEN_BODY.
-  callSent: { title: 'Çağırış göndərildi', body: '{service}, {hospital}.' }, // body: mock text, not in the dictionary
+  // Bodies: mock texts, not in the dictionary. A government SOS has no hospital yet (the dispatcher picks it later).
+  callSent: { title: 'Çağırış göndərildi', body: '{service}, {hospital}.', bodyNoHospital: '{service}.' },
   callCancelled: { title: 'Çağırış ləğv edildi', body: 'Yenidən kömək lazım olsa, SOS göndərin.' },
   dispatcherMessage: { title: 'Dispetçerdən mesaj' }, // body: the message text itself, as in the mock
   hospitalisationDenied: { title: 'Yerə çatdı', body: 'Həkim yerində yardım göstərir.' },

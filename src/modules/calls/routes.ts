@@ -37,7 +37,7 @@ const CitizenCallRequest = z.object({
   voice: Voice.nullish(),
   shareMedical: z.boolean().optional(),
   location: z.object({ label: text(200).optional(), lat: lat.nullish(), lng: lng.nullish(), address: Address.optional() }).nullish(),
-  forOther: z.object({ name: text(120).optional(), age: Age, gender: Gender, relation: z.enum(['relative', 'neighbor', 'passerby', 'other']).optional() }).nullish(),
+  forOther: z.object({ name: text(120).optional(), age: Age, gender: Gender, relation: z.enum(['relative', 'neighbor', 'passerby', 'other']).optional(), addressNote: z.string().max(1000).nullish() }).nullish(),
 });
 
 const PhoneCallRequest = z.object({
@@ -66,16 +66,15 @@ const CallPatchRequest = z.object({
   service: Service.optional(),
   hospitalId: text(60).optional(),
   ambulanceId: text(30).optional(),
-  severity: z.number().int().min(1).max(5).optional(),
-  severityReason: text(500).optional(),
-  confirmSeverity: z.boolean().optional(),
+  redFlag: z.boolean().optional(),
+  levelReason: text(500).optional(),
+  confirmLevel: z.boolean().optional(),
 });
 
 const MessageRequest = z.object({ text: text(1000).optional(), voice: Voice.nullish() });
 const NoteRequest = z.object({ text: text(1000).default('') });
 const TransferRequest = z.object({ to: text(60) });
 const FamilyReplyRequest = z.object({ memberId: text(60).optional(), reply: text(60) });
-const RatingRequest = z.object({ stars: z.number().int().min(1).max(5), comment: text(500).optional() });
 const LookupRequest = z.object({ fin: text(20).default('') });
 const IdParam = z.object({ id: text(60) });
 
@@ -121,5 +120,4 @@ export const callRoutes: FastifyPluginAsync = async (app) => {
   app.post('/calls/:id/family-replies', { preHandler: citizen }, async (request) =>
     calls.familyReply(await actor(request), id(request), parse(FamilyReplyRequest, request.body)),
   );
-  app.post('/calls/:id/rating', { preHandler: citizen }, async (request) => calls.rate(me(request), id(request), parse(RatingRequest, request.body)));
 };
