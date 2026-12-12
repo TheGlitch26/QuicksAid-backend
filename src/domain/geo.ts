@@ -19,6 +19,19 @@ export function toLatLng({ x, y }: { x: number; y: number }): LatLng {
   };
 }
 
+/**
+ * lat/lng → the demo map's x/y (0–100 %), the inverse of toLatLng, one decimal (frontend utils/geo.js → toXY).
+ * Only for calls: the dispatcher's case panel shows its mini map only when `call.x` is set (CasePanel.jsx),
+ * so the server sends x/y next to lat/lng, as the mock does. Never stored.
+ */
+export function toXY(point: { lat: number | null; lng: number | null }): { x: number | null; y: number | null } {
+  if (point.lat === null || point.lng === null) return { x: null, y: null };
+  return {
+    x: Math.round(((point.lng - BOUNDS.west) / (BOUNDS.east - BOUNDS.west)) * 1000) / 10,
+    y: Math.round(((BOUNDS.north - point.lat) / (BOUNDS.north - BOUNDS.south)) * 1000) / 10,
+  };
+}
+
 /** Great-circle distance in km, one decimal (same as the frontend). */
 export function distanceKm(a: LatLng, b: LatLng): number {
   const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;

@@ -25,6 +25,10 @@ const schema = z.object({
   CITIZEN_TOKEN_TTL: z.string().default('30d'),
   STAFF_TOKEN_TTL: z.string().default('12h'),
 
+  // How often crews on the road are moved and their ETA counted down (realtime/tracker.ts). 0 turns it off.
+  // Off by default in tests, which call tracker.tick() with their own clock.
+  TRACK_INTERVAL_MS: z.coerce.number().int().min(0).optional(),
+
   // Dev-only helpers (simulators, /dev routes). Always off in production.
   DEV_TOOLS: bool.default(false),
   // Dev only: every SMS code is this value (e.g. 123456) so demos need no log reading. Needs DEV_TOOLS=true.
@@ -43,7 +47,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     const lines = parsed.error.issues.map((issue) => `  - ${issue.path.join('.')}: ${issue.message}`);
     throw new Error(`Invalid environment configuration:\n${lines.join('\n')}`);
   }
-  const env = parsed.data;
+  const env = { ...parsed.data, TRACK_INTERVAL_MS: parsed.data.TRACK_INTERVAL_MS ?? (parsed.data.NODE_ENV === 'test' ? 0 : 15_000) };
   if (env.NODE_ENV === 'production' && env.DEV_TOOLS) {
     throw new Error('DEV_TOOLS must be false in production');
   }

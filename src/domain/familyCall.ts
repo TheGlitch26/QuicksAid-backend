@@ -3,6 +3,7 @@
 import type { Db } from '../db/prisma.js';
 import { Prisma, type Ambulance, type Call, type Hospital } from '../generated/prisma/client.js';
 import { findService } from './reference.js';
+import { livePosition, trackedOf } from './tracking.js';
 
 /** A closed call stays on the family card this long, so they see how it ended. */
 export const FAMILY_KEEP_MS = 60 * 60_000;
@@ -14,13 +15,16 @@ const AT_PATIENT = new Set(['arrived', 'hosp-request', 'hosp-selected', 'transpo
 export const reachesFamily = (call: Pick<Call, 'userId' | 'source' | 'forOther' | 'provider' | 'service'>) =>
   Boolean(call.userId) && call.source === 'app' && call.forOther === null && Boolean(findService(call.provider, call.service)?.urgent);
 
-export function toFamilyCall(call: Call, hospital: Hospital | null, unit: Ambulance | null, shareLocation: boolean) {
+export function toFamilyCall(call: Call, hospital: Hospital | null, unit: Ambulance | null, shareLocation: boolean, now = Date.now()) {
   const patient = shareLocation && call.lat !== null && call.lng !== null ? { lat: call.lat, lng: call.lng, label: call.location } : null;
   const toHospital = ['hosp-selected', 'transporting'].includes(call.status) || (call.status === 'closed' && call.outcome === 'hospitalized');
   const hospitalPoint = toHospital && hospital ? { short: hospital.short, lat: hospital.lat, lng: hospital.lng } : null;
-  // No live GPS yet (PLAN.md → Later): the crew is at its base, then with the patient, then at the hospital.
+  // No GPS yet: the crew drives by the real clock (domain/tracking.ts) — base → patient → hospital.
+  // Only when the patient's point is shared: a moving crew would otherwise give the place away.
   let unitPoint: { lat: number; lng: number } | null = unit ? { lat: unit.lat, lng: unit.lng } : null;
-  if (unit && AT_PATIENT.has(call.status) && patient) unitPoint = { lat: patient.lat, lng: patient.lng };
+  if (unit && patient && (call.status === 'on-way' || AT_PATIENT.has(call.status))) {
+    unitPoint = livePosition({ lat: unit.lat, lng: unit.lng }, trackedOf(call), hospital ? { lat: hospital.lat, lng: hospital.lng } : null, now);
+  }
   if (call.status === 'closed') unitPoint = hospitalPoint ? { lat: hospitalPoint.lat, lng: hospitalPoint.lng } : null;
   const events = (call.events as Array<{ type: string; at: string }>).filter((item) => TIMELINE.has(item.type)).map(({ type, at }) => ({ type, at }));
   return {
@@ -56,10 +60,10 @@ export async function currentFamilyCall(db: Db, ownerId: string, shareLocation: 
   return familyView(db, call, shareLocation);
 }
 
-export async function familyView(db: Db, call: Call, shareLocation: boolean): Promise<FamilyCall> {
+export async function familyView(db: Db, call: Call, shareLocation: boolean, now = Date.now()): Promise<FamilyCall> {
   const [hospital, unit] = await Promise.all([
     call.hospitalId ? db.hospital.findUnique({ where: { id: call.hospitalId } }) : null,
     call.ambulanceId ? db.ambulance.findUnique({ where: { id: call.ambulanceId } }) : null,
   ]);
-  return toFamilyCall(call, hospital, unit, shareLocation);
+  return toFamilyCall(call, hospital, unit, shareLocation, now);
 }

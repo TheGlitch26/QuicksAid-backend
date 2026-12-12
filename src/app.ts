@@ -12,6 +12,8 @@ import { localGeocoder, type Geocoder } from './geo/geocoder.js';
 import { serializeRequest } from './lib/log.js';
 import { createRateLimiter } from './lib/rate-limit.js';
 import { createEventBus, type EventBus } from './realtime/bus.js';
+import { createTracker, type Tracker } from './realtime/tracker.js';
+import { wsRoutes } from './realtime/ws.js';
 import { errorsPlugin } from './plugins/errors.js';
 import { healthRoutes } from './modules/health/routes.js';
 import { apiRoutes } from './routes.js';
@@ -91,8 +93,22 @@ export async function buildApp({ env, db, tokens, sessions, sms, events, geocode
 
   await app.register(healthRoutes, { db, version: VERSION });
   await app.register(apiRoutes, { prefix: env.API_PREFIX });
+  // Real time: ws://host:port/ws (frontend VITE_WS_URL), outside the API prefix.
+  await app.register(wsRoutes);
+
+  // Crews on the road move and their ETA counts down by the real clock.
+  const tracker = createTracker(db, ctx.events, { intervalMs: env.TRACK_INTERVAL_MS ?? 0, log: app.log });
+  app.decorate('tracker', tracker);
+  app.addHook('onReady', async () => tracker.start());
+  app.addHook('onClose', async () => tracker.stop());
 
   return app;
+}
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    tracker: Tracker;
+  }
 }
 
 function parseOrigins(value: string): true | string[] {

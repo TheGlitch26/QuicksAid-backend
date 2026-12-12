@@ -179,9 +179,14 @@ Decisions made in phase 6:
 - Tablet messages to the citizen and live GPS (`POST /crew/location`) are "future" in API.md: not built.
 
 ### Phase 7 — Real time (WebSocket)
-- [ ] `/ws?token=` with channels `calls`, `notifications`, `family`, `phone`, `staff`, `reasons`, `units`; reconnect-friendly (the frontend retries every 3 s)
-- [ ] Fan-out: manager all calls; dispatcher own + own desk's pending (also when someone else takes it, so it leaves the queue); citizen own calls without `notes`; **crew only its own unit's calls**; per-user messages by `userIds`
-- [ ] `units`: `unit.updated` when a crew becomes busy or free
+- [x] `/ws?token=` with channels `calls`, `notifications`, `family`, `phone`, `staff`, `reasons`, `units`; reconnect-friendly (the frontend retries every 3 s) — `src/realtime/ws.ts`
+- [x] Fan-out: manager all calls; dispatcher own + own desk's pending (also when someone else takes it, so it leaves the queue); citizen own calls without `notes`; **crew only its own unit's calls**; per-user messages by `userIds`
+- [x] Real-clock map (`domain/tracking.ts`, `realtime/tracker.ts`): the ETA of a crew on the way counts down from its "on-way" event; crews move base → incident → hospital in a straight line at the ETA speed; `GET /ambulances` returns the current position; `unit.updated` every `TRACK_INTERVAL_MS` (15 s) for crews on the road
+- [x] Family map: `FamilyLink.call.unit` moves by the same clock (only when the owner shares the location with that contact); the tracker re-sends `link.updated` (no notification) so the crew moves live on the family card
+- [x] Calls carry `x`/`y` again, derived from lat/lng (`geo.ts → toXY`, never stored): the dispatcher's case panel shows its mini map and "Xəritədə seç" only when `call.x` is set (`CasePanel.jsx`). CONTRACT.md says not to send x/y; the frontend still needs it, so this follows the frontend until it checks lat/lng there
+- [ ] `units`: `unit.updated` when a crew becomes busy or free (from calls/service.ts)
+- [ ] The frontend does not listen to `units` yet (`httpApi.js` has no handler), so crew markers move only when the list is reloaded; the ETA updates live through `calls`
+- [ ] Revoked sessions: an open socket stays open until it drops
 
 ### Phase 8 — Phone desk and team
 - [ ] Simulated telephony: ringing → answer / reject (forward to another ready phone dispatcher, 409 if none) / missed after 45 s; hold, end, dial-back (link to the open call), outcome (`repeat` writes "Təkrar zəng" to the call)

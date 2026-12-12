@@ -5,7 +5,7 @@ import { caller, guard } from '../../auth/plugin.js';
 import { seesUnitWork } from '../../auth/roles.js';
 import { DEFAULT_ORIGIN } from '../../domain/geo.js';
 import { byDistance, toAmbulance, toHospital, toPharmacy } from '../../domain/resources.js';
-import { activeCallsByUnit } from '../../domain/units.js';
+import { activeCallsByUnit, liveUnitPositions } from '../../domain/units.js';
 import { parse } from '../../lib/validate.js';
 
 // Optional ?lat=&lng= — where distances are measured from. The frontend does not send it yet (DEFAULT_ORIGIN).
@@ -32,8 +32,11 @@ export const resourceRoutes: FastifyPluginAsync = async (app) => {
   });
 
   // Staff and crew tablets also get activeCall (busy / free, from every dispatcher's calls).
+  // lat/lng is where the crew is now (domain/tracking.ts), not its base.
   app.get('/ambulances', async (request) => {
-    const rows = await db.ambulance.findMany({ orderBy: { id: 'asc' } });
+    const base = await db.ambulance.findMany({ orderBy: { id: 'asc' } });
+    const positions = await liveUnitPositions(db, base);
+    const rows = base.map((row) => ({ ...row, ...(positions.get(row.id) ?? {}) }));
     if (!seesUnitWork(caller(request).role)) return rows.map((row) => toAmbulance(row));
     const busy = await activeCallsByUnit(db);
     return rows.map((row) => toAmbulance(row, busy.get(row.id) ?? null));

@@ -2,6 +2,7 @@
 // The service works on this plain object (like the mock), then writes it back in one go (store.ts).
 import { Prisma } from '../../generated/prisma/client.js';
 import type { Call as CallRow } from '../../generated/prisma/client.js';
+import { toXY } from '../../domain/geo.js';
 
 export type { CallRow };
 
@@ -91,6 +92,9 @@ export interface CallData {
   location: string;
   lat: number | null;
   lng: number | null;
+  /** Demo-map position derived from lat/lng (geo.ts → toXY). Output only: set by toCall, never stored. */
+  x?: number | null;
+  y?: number | null;
   address: Address | null;
   provider: 'government' | 'private';
   service: 'ambulance' | 'moto' | 'air' | 'disaster' | 'doctor' | 'transport';
@@ -148,6 +152,7 @@ export function toCall(row: CallRow): CallData {
     location: row.location,
     lat: row.lat,
     lng: row.lng,
+    ...toXY(row),
     address: json(row.address),
     provider: row.provider,
     service: row.service,
